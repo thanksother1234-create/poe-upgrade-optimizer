@@ -3,7 +3,7 @@
 - Source of truth: [Wayline v1.0.0](https://github.com/thanksother1234-create/wayline-design-system/tree/v1.0.0), commit `ee58a18cf8495031c3564672a8fd941142025019`.
 - The exact upstream stylesheet is vendored in `src/app/vendor/wayline.css`. Its LF-normalized SHA-256 is `0575852a59f83233df446bf4d9e7d4fd411fd444f381f103250406c2e86911b1`; the fixture suite checks it. App aliases and surface overrides live in `src/app/globals.css`, not in the vendored file.
 - Scope: the existing dark optimizer workspace. The product keeps its game iconography, warm amber control accent, serif headings, separate rarity/affix colors, and compact comparison spacing. No new theme switch, asset host, dependency, tracking, route, storage key, or API contract. The existing portfolio disclosure and trade destinations are unchanged.
-- Review the design diff against `codex/portfolio-navigation` (`d8dd561`), not against `main`. The base includes local SSR recovery and the earlier navigation draft; neither should ride along in the Wayline review. If the eventual recovery branch differs, rebase the design commit and rerun the checks.
+- PR #48 targets released `main` at `c16040ef21962da667d899a5ec962a469cb74b2f`, including the availability and npm lockfile fixes from #47. Its proposed diff includes the earlier portfolio navigation commit `d8dd561` and the Wayline commit `1347649`; review both at the reconciled PR head. For just the visual changes, compare `d8dd561` to `1347649`.
 
 ## Reproduce locally
 
@@ -16,4 +16,4 @@ The fixture suite checks four viewport widths (320, 390, 768, 1366 CSS px), redu
 
 ## Gates and rollback
 
-This is a local draft. Both public optimization homepages returned 500 while league API routes returned 200. Resolve [issue #44](https://github.com/thanksother1234-create/poe-upgrade-optimizer/issues/44) separately and verify live availability before any rollout. Independent review should cover 200% zoom, forced colors, real devices, screen readers and Safari/Firefox; automated Chromium checks do not establish conformance. Real optimization was not run. To roll back the design, revert its single commit and retain the separate availability/navigation changes.
+This is a review-only draft. The separate availability release passed immediate live smoke checks; [issue #44](https://github.com/thanksother1234-create/poe-upgrade-optimizer/issues/44) remains open for observation. Require fresh CI, independent QA and Dot sign-off on the exact head/base before rollout, plus separate approval to release the UI. Independent review should cover 200% zoom, forced colors, real devices, screen readers and Safari/Firefox; automated Chromium checks do not establish conformance. Real optimization was not run. To roll back the design alone, revert its visual commit and retain the separate availability/navigation changes.
