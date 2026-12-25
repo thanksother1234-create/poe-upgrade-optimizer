@@ -33,7 +33,7 @@ Last updated: 2026-12-25
 - Manual weighted-search stats combine the curated PoB-measurable definitions with a generated item-type-aware affix index. `npm.cmd run sync:trade-affixes` joins RePoE spawn tags to official PoE trade-stat IDs; the current index contains 537 affixes, including elemental and individual resistance penetration mods. PoE Wiki's API is not used because it returns an anti-bot page.
 - Candidate comparison values no longer truncate after recalculation. The DPS metric receives additional width, before/after values remain visible inside the card, and two-column comparison cards begin at the wider `xl` breakpoint.
 - `upgrade.rileygr.dev` is attached to the existing Vercel project without replacing `poe-upgrade-optimizer.vercel.app`. Root metadata now declares the custom hostname as its canonical and Open Graph URL. Anonymous queue identities and active-job pointers remain hostname-scoped browser local storage; old jobs do not automatically move between the two hostnames.
-- Issue #44: the live `/` still returns HTTP 500 on both hostnames while `/api/leagues` returns 200, so this is not a custom-domain or certificate issue. The same 500 was reproduced in a local production bundle: loading the optimizer dashboard failed because its `tslib` CommonJS/UMD default was undefined. `vite.config.ts` now selects `tslib`'s ESM build at bundle time. The Vite 8.1.7 pin addresses a separate development-server advisory; there is no evidence that it caused this outage.
+- Issue #44 is intermittent: independent observation saw a homepage 500 followed by recovery, and Riley reported that Covens import and DPS worked. The local production bundle separately reproduced a 500 because the optimizer dashboard's `tslib` CommonJS/UMD default was undefined. `vite.config.ts` now selects its ESM build. The Vite 8.1.7 pin addresses a separate development-server advisory and is not the diagnosed cause.
 - Vercel has the existing PoB engine URL/token variables but no `UPSTASH_REDIS_REST_URL` or `UPSTASH_REDIS_REST_TOKEN`. Until matching Redis credentials are configured on Vercel and the Hugging Face worker, hosted comparisons fall back to the direct request path and are not protected by the durable queue. No engine URL, secret, provider, or deployment was changed during this review.
 
 ## Verification
@@ -45,18 +45,19 @@ Last updated: 2026-12-25
 - TypeScript passed.
 - Production build passed (existing Vinext chunk/dynamic-import warnings only).
 - `npm run test:ssr` checks the actual artifact after building with `NITRO_PRESET=vercel`: `GET /` returns 200 and renders the optimizer, `GET /api/optimize` returns 405 and `GET /api/trade/item` returns 400. The normal Nitro production build also returned 200 for `/` after the fix. No hosted comparison was submitted.
+- Both initial draft checks failed during `npm ci`. Node 22/npm 10 reproduced the missing optional Nitro peer `lru-cache@11.6.6`; the lockfile repair restores that entry without changing direct dependencies, Vite, or the app source. Check fresh CI and independent QA at the new revision.
 - Local browser smoke test passed with no console warnings or errors. It verified that the price field is absent, a `~b/o 10000 divine` note saves as `10000 div`, the new trade-filter helper is visible, and the 390px layout has no horizontal overflow.
 - Docker image build was not run because Docker is unavailable in this desktop environment; the image preparation step was exercised directly against PoB 2.65's complete timeless-jewel dataset.
 
 ## Deployment
 
 - The previously deployed Hugging Face timeless-jewel fix remains live and was confirmed by the user.
-- Do not treat `upgrade.rileygr.dev` as ready while both public hostnames return HTTP 500 for the root page. The domain itself is valid in Vercel and its certificate is provisioned.
+- Do not treat `upgrade.rileygr.dev` as ready until repeated post-release checks pass on both public hostnames. The domain itself is valid in Vercel and its certificate is provisioned; a single recovered response does not resolve an intermittent failure.
 - The SSR fix, Vite security update, and canonical-host metadata await review and a Vercel deployment. No deployment, merge, secret rotation, or production optimization was performed.
 
 ## Next steps
 
-1. Publish the issue #44 branch for review only after explicit permission to push. Review the SSR fix before authorizing a fresh deployment; the portfolio navigation is a separate follow-up.
+1. Review [availability draft #47](https://github.com/thanksother1234-create/poe-upgrade-optimizer/pull/47) first. [Wayline draft #48](https://github.com/thanksother1234-create/poe-upgrade-optimizer/pull/48) is stacked, still needs reconciliation after availability, and is not part of the recovery release.
 2. Review access logs for suspected probing. Successful exploitation was not established; any precautionary engine-token rotation requires separate approval.
 3. If the durable production queue is wanted, add the same existing free Upstash REST credentials and queue prefix to Vercel and the Hugging Face Space. This is the precise missing prerequisite; do not purchase or upgrade a service.
 4. After deployment, check `/`, `/api/leagues`, and an invalid job-status request on both hostnames before submitting any real optimization. Confirm the canonical URL is `https://upgrade.rileygr.dev/` and the `.vercel.app` hostname still works.

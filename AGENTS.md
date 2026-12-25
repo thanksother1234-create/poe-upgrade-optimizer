@@ -11,6 +11,12 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Do not replace exact Path of Building calculations with TypeScript estimates or automate Path of Exile trade-search requests.
 - Never deploy, merge, push, or change repository/hosting secrets unless the user explicitly requests that external action.
 
+## Agent attribution and release review
+
+- Prefix new Codex-authored commit subjects with `agent:codex: ` and apply the exact `agent:codex` label to Codex-authored pull requests. Attribute issues only with verified authorship. Dot-authored work uses `agent:dot: ` and `agent:dot` only when actually authored by Dot.
+- Preserve unrelated labels. Create a missing standard label only when authorized. Do not rewrite existing commits or infer authorship from branch names; backfill only with clear evidence.
+- Record exact review revisions, dependencies, CI, independent QA, approvals, and release/rollback evidence for the Release Operations coordinator. A draft is not approval to merge or deploy.
+
 ## Verification
 
 Run the checks relevant to the files changed. For broad or cross-cutting changes, run all of:
