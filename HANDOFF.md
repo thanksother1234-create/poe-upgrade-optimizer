@@ -35,6 +35,7 @@ Last updated: 2026-12-25
 - `upgrade.rileygr.dev` is attached to the existing Vercel project without replacing `poe-upgrade-optimizer.vercel.app`. Root metadata now declares the custom hostname as its canonical and Open Graph URL. Anonymous queue identities and active-job pointers remain hostname-scoped browser local storage; old jobs do not automatically move between the two hostnames.
 - Issue #44: the live `/` still returns HTTP 500 on both hostnames while `/api/leagues` returns 200, so this is not a custom-domain or certificate issue. The same 500 was reproduced in a local production bundle: loading the optimizer dashboard failed because its `tslib` CommonJS/UMD default was undefined. `vite.config.ts` now selects `tslib`'s ESM build at bundle time. The Vite 8.1.7 pin addresses a separate development-server advisory; there is no evidence that it caused this outage.
 - Vercel has the existing PoB engine URL/token variables but no `UPSTASH_REDIS_REST_URL` or `UPSTASH_REDIS_REST_TOKEN`. Until matching Redis credentials are configured on Vercel and the Hugging Face worker, hosted comparisons fall back to the direct request path and are not protected by the durable queue. No engine URL, secret, provider, or deployment was changed during this review.
+- `codex/portfolio-navigation` is a separate follow-up based on the issue #44 fix. The optimizer header keeps its existing branding and league indicators and adds a Riley Griffin portfolio link and an `Explore projects` disclosure. The portfolio, Gridiron, and Atlas public entry points returned HTTP 200. Relay did not resolve and is shown as unavailable without a link. The PoE row is labeled current without linking to the still-failing custom hostname. Links are static, same-tab, and omit the referrer; the header does not share session data or check project health at runtime.
 
 ## Verification
 
@@ -45,6 +46,7 @@ Last updated: 2026-12-25
 - TypeScript passed.
 - Production build passed (existing Vinext chunk/dynamic-import warnings only).
 - `npm run test:ssr` checks the actual artifact after building with `NITRO_PRESET=vercel`: `GET /` returns 200 and renders the optimizer, `GET /api/optimize` returns 405 and `GET /api/trade/item` returns 400. The normal Nitro production build also returned 200 for `/` after the fix. No hosted comparison was submitted.
+- Portfolio navigation passed headless Chromium checks against the built app at 1366px and 320px: Enter/Space, Tab, Escape restores focus, focus-out and touch outside close, correct link targets and same-tab/no-referrer requests, and no 320px horizontal overflow. Fixture build import, candidate save, and anonymous saved-queue resume still work. PoE has no signed-in layout. The Vercel artifact smoke test also checks the portfolio markup and static link list without JavaScript.
 - Local browser smoke test passed with no console warnings or errors. It verified that the price field is absent, a `~b/o 10000 divine` note saves as `10000 div`, the new trade-filter helper is visible, and the 390px layout has no horizontal overflow.
 - Docker image build was not run because Docker is unavailable in this desktop environment; the image preparation step was exercised directly against PoB 2.65's complete timeless-jewel dataset.
 
@@ -59,7 +61,7 @@ Last updated: 2026-12-25
 1. Publish the issue #44 branch for review only after explicit permission to push. Review the SSR fix before authorizing a fresh deployment; the portfolio navigation is a separate follow-up.
 2. Review access logs for suspected probing. Successful exploitation was not established; any precautionary engine-token rotation requires separate approval.
 3. If the durable production queue is wanted, add the same existing free Upstash REST credentials and queue prefix to Vercel and the Hugging Face Space. This is the precise missing prerequisite; do not purchase or upgrade a service.
-4. After deployment, check `/`, `/api/leagues`, and an invalid job-status request on both hostnames before submitting any real optimization. Confirm the canonical URL is `https://upgrade.rileygr.dev/` and the `.vercel.app` hostname still works.
+4. After an approved deployment, check `/`, `/api/leagues`, and an invalid job-status request on both hostnames before submitting any real optimization. Confirm the canonical URL is `https://upgrade.rileygr.dev/` and the `.vercel.app` hostname still works. Recheck the project entry points before adding any currently unavailable link.
 5. After every code change, update this file with the date, summary, affected files or behavior, verification results, and remaining work.
 
 ## Maintenance convention

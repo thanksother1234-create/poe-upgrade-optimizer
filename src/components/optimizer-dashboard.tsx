@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { EquippedInventory } from "@/components/equipped-inventory";
+import { PortfolioNavigation } from "@/components/portfolio-navigation";
 
 const pobService = new MvpPobCalculationService();
 const slotLabels: Record<EquipmentSlot, string> = { weapon: "Weapon", offhand: "Offhand", helmet: "Helmet", bodyArmour: "Body Armour", gloves: "Gloves", boots: "Boots", amulet: "Amulet", ring1: "Ring 1", ring2: "Ring 2", belt: "Belt" };
@@ -749,13 +750,14 @@ export default function OptimizerDashboard() {
 
   return <main className="min-h-screen text-foreground">
     <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-background/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between px-4 sm:px-6">
-        <a className="flex items-center gap-3" href="#top" aria-label="PoE Upgrade Optimizer home"><div className="grid size-10 place-items-center rounded-xl border border-primary/30 bg-primary/10 shadow-inner shadow-primary/10"><WandSparkles className="size-5 text-primary" /></div><div className="leading-none"><p className="font-heading text-base font-semibold"><span className="text-primary">PoE</span> Upgrade Optimizer</p><p className="mt-1.5 text-[11px] text-muted-foreground">Build upgrades, clearly explained</p></div></a>
-        <div className="flex items-center gap-2"><Badge variant="outline" className="hidden gap-1.5 sm:flex">{leagueSource === "official" ? <Wifi className="size-3 text-emerald-400" /> : <WifiOff className="size-3 text-amber-400" />}{leagueSource === "official" ? "Leagues are live" : "Using saved leagues"}</Badge><Badge className="max-w-40 truncate bg-primary/15 text-primary hover:bg-primary/15">{leagueLoading ? "Finding league..." : league}</Badge></div>
+      <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-4 sm:gap-x-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <a className="flex min-h-14 min-w-0 items-center gap-2 py-2 sm:min-h-[4.5rem] sm:gap-3" href="#top" aria-label="PoE Upgrade Optimizer home"><div className="grid size-9 shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary/10 shadow-inner shadow-primary/10 sm:size-10"><WandSparkles className="size-5 text-primary" /></div><div className="min-w-0 leading-none"><p className="font-heading text-sm leading-tight font-semibold sm:text-base"><span className="text-primary">PoE</span> Upgrade Optimizer</p><p className="mt-1.5 hidden text-[11px] text-muted-foreground sm:block">Build upgrades, clearly explained</p></div></a>
+        <div className="flex items-center gap-2"><Badge variant="outline" className="hidden gap-1.5 sm:flex">{leagueSource === "official" ? <Wifi className="size-3 text-emerald-400" /> : <WifiOff className="size-3 text-amber-400" />}{leagueSource === "official" ? "Leagues are live" : "Using saved leagues"}</Badge><Badge className="max-w-24 truncate bg-primary/15 text-primary hover:bg-primary/15 sm:max-w-40">{leagueLoading ? "Finding league..." : league}</Badge></div>
+        <PortfolioNavigation />
       </div>
     </header>
 
-    <section id="top" className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center lg:py-20">
+    <section id="top" className="mx-auto grid max-w-7xl scroll-mt-32 gap-10 px-4 py-14 sm:px-6 lg:scroll-mt-20 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center lg:py-20">
       <div><Badge variant="outline" className="mb-5 border-primary/25 bg-primary/5 text-primary"><Sparkles className="size-3" />Made for Path of Exile players</Badge><h1 className="max-w-4xl font-heading text-5xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-7xl">Find upgrades your build can <span className="text-primary">actually use.</span></h1><p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">Bring your PoB, set a budget, and compare real trade items with exact Path of Building calculations. No guesswork, just a clearer way to spend your currency.</p></div>
       <Card className="border-primary/20 bg-card/75 shadow-[0_24px_70px_-46px_rgba(232,169,70,0.45)] backdrop-blur"><CardHeader><CardDescription className="text-xs font-medium text-primary">How it works</CardDescription><CardTitle className="font-heading text-2xl">From build to shortlist</CardTitle></CardHeader><CardContent className="space-y-4">{[["1", "Import", "Paste your PoB build."], ["2", "Choose", "Set a budget and priorities."], ["3", "Compare", "Let PoB check each item."]].map(([step, title, detail]) => <div key={step} className="flex gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/12 text-xs font-semibold text-primary">{step}</span><div><p className="text-sm font-medium">{title}</p><p className="text-xs text-muted-foreground">{detail}</p></div></div>)}</CardContent></Card>
     </section>
@@ -792,7 +794,7 @@ export default function OptimizerDashboard() {
           </CardContent></Card>
         </div>
 
-        <Card id="manual-candidates" className="scroll-mt-24 border-white/[0.07] bg-card/90 shadow-[0_24px_60px_-48px_rgba(0,0,0,0.95)]">
+        <Card id="manual-candidates" className="scroll-mt-32 border-white/[0.07] bg-card/90 shadow-[0_24px_60px_-48px_rgba(0,0,0,0.95)] lg:scroll-mt-24">
           <CardHeader className="flex flex-col gap-4 border-b border-border/70 sm:flex-row sm:items-center sm:justify-between">
             <SectionHeading number="4" eyebrow="Find candidates" title="Bring back a few contenders" icon={ClipboardPaste} />
             <Badge variant="outline">{candidates.length} of 20 saved</Badge>
@@ -863,7 +865,7 @@ export default function OptimizerDashboard() {
       </>}
     </section>
 
-    {result && <section id="results" className="mx-auto max-w-7xl space-y-5 px-4 py-16 sm:px-6">
+    {result && <section id="results" className="mx-auto max-w-7xl scroll-mt-32 space-y-5 px-4 py-16 sm:px-6 lg:scroll-mt-20">
       <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between"><div><Badge variant="outline" className="mb-3 gap-1 text-emerald-300"><CheckCircle2 className="size-3" />Verified by Path of Building · {result.evaluatedCandidates} checked</Badge><h2 className="font-heading text-4xl font-semibold">Here&apos;s what PoB calculated</h2><p className="mt-2 text-sm text-muted-foreground">Calculated by {result.engineVersion ?? "Path of Building"} using {dpsMetricLabel(result.dpsMetric)}. Upgrade verdicts and recommendation eligibility are shown separately.</p></div><div className="flex gap-2"><Badge variant="secondary" className="px-3 py-1.5">{league}</Badge><Badge className="px-3 py-1.5">Budget {formatPrice(result.budgetInChaos)}</Badge></div></div>
       {result.combinations[0] && <Card className="overflow-hidden border-primary/35 bg-gradient-to-br from-primary/10 via-card to-card shadow-[0_24px_65px_-48px_rgba(232,169,70,0.5)]"><CardHeader className="border-b border-primary/15"><Badge className="mb-2 w-fit gap-1"><Sparkles className="size-3" />Best combination</Badge><CardTitle className="font-heading text-2xl">{result.combinations[0].recommendations.map((item) => item.item.name).join(" + ")}</CardTitle><CardDescription>{result.combinations[0].explanation}</CardDescription></CardHeader><CardContent className="grid gap-4 pt-6 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Total cost</p><p className="mt-1 font-mono text-xl font-semibold">{formatPrice(result.combinations[0].priceInChaos)}</p></div><div><p className="text-xs text-muted-foreground">Damage change</p><p className="mt-1 text-xl"><Delta value={percentChange(result.baselineMetrics.totalDps, result.combinations[0].changes.totalDps)} /></p></div><div><p className="text-xs text-muted-foreground">EHP change</p><p className="mt-1 text-xl"><Delta value={percentChange(result.baselineMetrics.effectiveHitPool, result.combinations[0].changes.effectiveHitPool)} /></p></div></CardContent></Card>}
       <div className="flex items-center justify-between pt-6"><div><p className="text-xs font-medium text-primary">Top picks</p><h3 className="font-heading text-2xl font-semibold">Best individual upgrades</h3></div><Badge variant="outline">{result.recommendations.length} selected</Badge></div>
