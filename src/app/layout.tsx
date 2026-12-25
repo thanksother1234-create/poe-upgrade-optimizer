@@ -14,9 +14,24 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteTitle = "PoE Upgrade Optimizer";
+const siteDescription =
+  "Compare real Path of Exile items against your build with exact Path of Building calculations.";
+
 export const metadata: Metadata = {
-  title: "PoE Upgrade Optimizer",
-  description: "Compare real Path of Exile items against your build with exact Path of Building calculations.",
+  metadataBase: new URL("https://upgrade.rileygr.dev"),
+  title: siteTitle,
+  description: siteDescription,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: siteTitle,
+    title: siteTitle,
+    description: siteDescription,
+  },
 };
 
 export default function RootLayout({

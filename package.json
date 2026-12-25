@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:engine": "node --test pob-engine/*.node-test.mjs",
+    "test:ssr": "node scripts/test-vercel-ssr.mjs",
     "sync:item-art": "node scripts/sync-item-art.mjs",
     "sync:trade-affixes": "node scripts/sync-trade-affixes.mjs",
     "deploy:engine:hf": "node scripts/deploy-huggingface-engine.mjs"
@@ -51,7 +52,7 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vinext": "^1.0.0-beta.2",
-    "vite": "^8.0.1",
+    "vite": "8.1.7",
     "vitest": "^3.2.4"
   }
 }
