@@ -211,13 +211,27 @@ try {
         await dialog.waitFor({ state: "hidden" });
         assert.equal(await details.evaluate((el) => document.activeElement === el), true);
       }
-      const summary = page.locator('nav[aria-label="Portfolio"] summary');
+      const nav = page.getByRole("navigation", { name: "Portfolio" });
+      const summary = nav.locator("summary");
       await summary.focus();
       await page.keyboard.press("Space");
       assert.equal(await summary.evaluate((el) => el.parentElement.open), true);
+      const relay = nav.getByRole("link", { name: "Relay Engineering" });
+      const gridiron = nav.getByRole("link", { name: "Gridiron" });
+      assert.match(await nav.getByText("Trail of Tears Atlas").innerText(), /Unavailable/);
+      assert.equal(await nav.getByRole("link", { name: /Atlas|PoE Upgrade Optimizer/ }).count(), 0);
+      assert.match(await nav.locator('[aria-current="page"]').innerText(), /PoE Upgrade Optimizer/);
+      await page.keyboard.press("Tab");
+      assert.equal(await relay.evaluate((el) => el === document.activeElement), true);
+      await page.keyboard.press("Tab");
+      assert.equal(await gridiron.evaluate((el) => el === document.activeElement), true);
       await page.keyboard.press("Escape");
       assert.equal(await summary.evaluate((el) => !el.parentElement.open && document.activeElement === el), true);
-      assert.deepEqual(await page.locator('nav[aria-label="Portfolio"] a').evaluateAll((links) => links.map((link) => link.href)), ["https://rileygr.dev/", "https://gridiron.rileygr.dev/", "https://atlas.rileygr.dev/"]);
+      assert.deepEqual(await nav.locator("a").evaluateAll((links) => links.map((link) => [link.href, link.target, link.referrerPolicy])), [
+        ["https://rileygr.dev/", "", "no-referrer"],
+        ["https://relay.rileygr.dev/", "", "no-referrer"],
+        ["https://gridiron.rileygr.dev/", "", "no-referrer"],
+      ]);
     }
     assert.deepEqual(errors, []);
     console.log(`${width}px: ${baselineOnly ? "baseline captures and fixture" : "overflow, import, retry, queue, results and keyboard"} passed`);

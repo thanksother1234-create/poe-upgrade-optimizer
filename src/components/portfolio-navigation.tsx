@@ -3,13 +3,13 @@
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-// Keep the approved order. Add a link for unavailable projects only after
-// verifying their public entry point; this header never probes at runtime.
+// Keep the approved order. Link only verified, publicly cleared projects.
+// This header never probes destinations at runtime.
 const projects = [
-  { name: "Relay Engineering", status: "unavailable" },
+  { name: "Relay Engineering", href: "https://relay.rileygr.dev/", status: "available" },
   { name: "Gridiron", href: "https://gridiron.rileygr.dev/", status: "available" },
   { name: "PoE Upgrade Optimizer", status: "current" },
-  { name: "Trail of Tears Atlas", href: "https://atlas.rileygr.dev/", status: "available" },
+  { name: "Trail of Tears Atlas", status: "unavailable" },
 ] as const;
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";

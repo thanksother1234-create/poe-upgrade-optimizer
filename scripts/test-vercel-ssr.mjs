@@ -18,10 +18,11 @@ for (const [path, expected] of [["/", 200], ["/api/optimize", 405], ["/api/trade
     assert.ok(portfolio, "The portfolio links render without JavaScript.");
     assert.deepEqual([...portfolio.matchAll(/href="([^"]+)"/g)].map((match) => match[1]), [
       "https://rileygr.dev/",
+      "https://relay.rileygr.dev/",
       "https://gridiron.rileygr.dev/",
-      "https://atlas.rileygr.dev/",
     ]);
-    assert.match(portfolio, /Relay Engineering.*?Unavailable/);
+    assert.match(portfolio, /Trail of Tears Atlas.*?Unavailable/);
+    assert.equal([...portfolio.matchAll(/referrerPolicy="no-referrer"/gi)].length, 3);
     assert.match(portfolio, /aria-current="page"[^>]*>PoE Upgrade Optimizer/);
     assert.doesNotMatch(portfolio, /target="_blank"/);
   }
