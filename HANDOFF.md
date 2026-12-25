@@ -34,7 +34,9 @@ Last updated: 2026-12-25
 - Candidate comparison values no longer truncate after recalculation. The DPS metric receives additional width, before/after values remain visible inside the card, and two-column comparison cards begin at the wider `xl` breakpoint.
 - `upgrade.rileygr.dev` is attached to the existing Vercel project without replacing `poe-upgrade-optimizer.vercel.app`. Root metadata now declares the custom hostname as its canonical and Open Graph URL. Anonymous queue identities and active-job pointers remain hostname-scoped browser local storage; old jobs do not automatically move between the two hostnames.
 - Issue #44 is intermittent: independent observation saw a homepage 500 followed by recovery, and Riley reported that Covens import and DPS worked. The local production bundle separately reproduced a 500 because the optimizer dashboard's `tslib` CommonJS/UMD default was undefined. `vite.config.ts` now selects its ESM build. The Vite 8.1.7 pin addresses a separate development-server advisory and is not the diagnosed cause.
-- Vercel has the existing PoB engine URL/token variables but no `UPSTASH_REDIS_REST_URL` or `UPSTASH_REDIS_REST_TOKEN`. Until matching Redis credentials are configured on Vercel and the Hugging Face worker, hosted comparisons fall back to the direct request path and are not protected by the durable queue. No engine URL, secret, provider, or deployment was changed during this review.
+- Vercel has the existing PoB engine URL/token variables but no `UPSTASH_REDIS_REST_URL` or `UPSTASH_REDIS_REST_TOKEN`. Until matching Redis credentials are configured on Vercel and the Hugging Face worker, hosted comparisons fall back to the direct request path and are not protected by the durable queue. No engine, Redis, domain, secret, or provider configuration changed in the availability release.
+- PR #48 includes portfolio navigation; it was not part of the availability release. The header keeps PoE branding and league indicators. Portfolio, Relay Engineering, and Gridiron are verified static links. Atlas is labeled unavailable and unlinked pending privacy clearance; PoE is labeled current. Links stay in the same tab and omit the referrer; no session data is shared. Browser and SSR fixtures enforce the corrected link list, keyboard focus, and referrer policy.
+- PR #48 also contains the Wayline visual commit `1347649`, based on [Wayline v1.0.0](https://github.com/thanksother1234-create/wayline-design-system/tree/v1.0.0) at `ee58a18cf8495031c3564672a8fd941142025019`. The dark workspace uses warm amber controls, compact import/summary panels, clearer queue and error states, and complete numeric comparisons that stack on phones. Recommended item details use a keyboard- and touch-accessible dialog. Item rarity colors, trade URLs, API, calculations and queue contract are unchanged.
 
 ## Verification
 
@@ -45,23 +47,26 @@ Last updated: 2026-12-25
 - TypeScript passed.
 - Production build passed (existing Vinext chunk/dynamic-import warnings only).
 - `npm run test:ssr` checks the actual artifact after building with `NITRO_PRESET=vercel`: `GET /` returns 200 and renders the optimizer, `GET /api/optimize` returns 405 and `GET /api/trade/item` returns 400. The normal Nitro production build also returned 200 for `/` after the fix. No hosted comparison was submitted.
-- Both initial draft checks failed during `npm ci`. Node 22/npm 10 reproduced the missing optional Nitro peer `lru-cache@11.6.6`; the lockfile repair restores that entry without changing direct dependencies, Vite, or the app source. Check fresh CI and independent QA at the new revision.
+- Portfolio navigation passed headless Chromium checks against the built app at 1366px and 320px: Enter/Space, Tab, Escape restores focus, focus-out and touch outside close, correct link targets and same-tab/no-referrer requests, and no 320px horizontal overflow. Fixture build import, candidate save, and anonymous saved-queue resume still work. PoE has no signed-in layout. The Vercel artifact smoke test also checks the portfolio markup and static link list without JavaScript.
+- The [Wayline review notes](docs/wayline-optimizer-review.md) explain how to reproduce desktop/mobile fixture screenshots. Import and mismatch recovery, queued/running/completed comparisons, overflow, keyboard and touch passed at the tested widths; reduced-motion assertions, six axe scans, and six contrast pairs passed. Both production builds and the local Vercel SSR smoke passed. Keep this patch out of the availability PR; rollback is a revert of the design commit alone. Independent QA and explicit rollout approval remain required.
+- The released base repairs the initial `npm ci` failure by restoring Nitro's optional `lru-cache@11.6.6` peer. Wayline is reconciled without rewriting published commits; it needs fresh CI, independent QA and Dot sign-off at the new head and released base.
 - Local browser smoke test passed with no console warnings or errors. It verified that the price field is absent, a `~b/o 10000 divine` note saves as `10000 div`, the new trade-filter helper is visible, and the 390px layout has no horizontal overflow.
 - Docker image build was not run because Docker is unavailable in this desktop environment; the image preparation step was exercised directly against PoB 2.65's complete timeless-jewel dataset.
 
 ## Deployment
 
 - The previously deployed Hugging Face timeless-jewel fix remains live and was confirmed by the user.
-- Do not treat `upgrade.rileygr.dev` as ready until repeated post-release checks pass on both public hostnames. The domain itself is valid in Vercel and its certificate is provisioned; a single recovered response does not resolve an intermittent failure.
-- The SSR fix, Vite security update, and canonical-host metadata await review and a Vercel deployment. No deployment, merge, secret rotation, or production optimization was performed.
+- [Availability PR #47](https://github.com/thanksother1234-create/poe-upgrade-optimizer/pull/47) is released on Vercel as `c16040ef21962da667d899a5ec962a469cb74b2f`. Its Git tree matches independently signed-off `cad8d16`. On 2026-12-25, five smoke rounds from one location returned 200 on both public homepages and both `/api/leagues` routes (20/20); homepages rendered the optimizer with the expected canonical, and league responses were official. No production optimization was run. Keep #44 open for intermittent-failure observation.
+- [Wayline PR #48](https://github.com/thanksother1234-create/poe-upgrade-optimizer/pull/48) is review-only and not part of the production release.
 
 ## Next steps
 
-1. Review [availability draft #47](https://github.com/thanksother1234-create/poe-upgrade-optimizer/pull/47) first. [Wayline draft #48](https://github.com/thanksother1234-create/poe-upgrade-optimizer/pull/48) is stacked, still needs reconciliation after availability, and is not part of the recovery release.
+1. Monitor #44 on both hostnames. Review #48 on top of released main with exact-head CI, independent QA and Dot sign-off before considering rollout.
 2. Review access logs for suspected probing. Successful exploitation was not established; any precautionary engine-token rotation requires separate approval.
 3. If the durable production queue is wanted, add the same existing free Upstash REST credentials and queue prefix to Vercel and the Hugging Face Space. This is the precise missing prerequisite; do not purchase or upgrade a service.
-4. After deployment, check `/`, `/api/leagues`, and an invalid job-status request on both hostnames before submitting any real optimization. Confirm the canonical URL is `https://upgrade.rileygr.dev/` and the `.vercel.app` hostname still works.
-5. After every code change, update this file with the date, summary, affected files or behavior, verification results, and remaining work.
+4. After an approved deployment, check `/`, `/api/leagues`, and an invalid job-status request on both hostnames before submitting any real optimization. Confirm the canonical URL is `https://upgrade.rileygr.dev/` and the `.vercel.app` hostname still works. Recheck the project entry points before adding any currently unavailable link.
+5. Review Wayline separately against its navigation base. Do not deploy the draft before independent QA, live availability clearance and Riley's explicit approval.
+6. After every code change, update this file with the date, summary, affected files or behavior, verification results, and remaining work.
 
 ## Maintenance convention
 

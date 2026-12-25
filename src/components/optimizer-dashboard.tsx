@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Activity, ArrowRight, Calculator, Check, CheckCircle2, CircleDollarSign, ClipboardPaste, Copy, DatabaseZap, Gauge,
-  ExternalLink, HeartPulse, Import, Loader2, LockKeyhole, PackageSearch, Scale, Search, Shield,
+  ExternalLink, HeartPulse, Import, Loader2, PackageSearch, Scale, Search, Shield,
   Plus, RotateCcw, SlidersHorizontal, Sparkles, Sword, Trash2, WandSparkles, Wifi, WifiOff, Zap,
 } from "lucide-react";
 import { Build, CandidateEvaluation, CurrencyAmount, DpsMetric, EQUIPMENT_SLOTS, EquipmentSlot, LeagueResponse, OptimizationGoal, OptimizationResult, PoeLeague, TradeItem, UpgradeRecommendation } from "@/models";
@@ -29,8 +29,8 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { EquippedInventory } from "@/components/equipped-inventory";
+import { PortfolioNavigation } from "@/components/portfolio-navigation";
 
 const pobService = new MvpPobCalculationService();
 const slotLabels: Record<EquipmentSlot, string> = { weapon: "Weapon", offhand: "Offhand", helmet: "Helmet", bodyArmour: "Body Armour", gloves: "Gloves", boots: "Boots", amulet: "Amulet", ring1: "Ring 1", ring2: "Ring 2", belt: "Belt" };
@@ -54,6 +54,11 @@ const dpsMetricLabels: Record<DpsMetric, string> = {
   TotalDPS: "Total DPS",
 };
 const dpsMetricLabel = (metric: DpsMetric | undefined) => dpsMetricLabels[metric ?? "CombinedDPS"];
+
+function scrollToSection(id: string) {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(id)?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth" });
+}
 
 interface ManualCandidate {
   id: string;
@@ -172,9 +177,9 @@ async function copyText(value: string) {
 }
 
 function SectionHeading({ number, eyebrow, title, description, icon: Icon }: { number: string; eyebrow: string; title: string; description?: string; icon: typeof Activity }) {
-  return <div className="flex items-center gap-4">
-    <div className="grid size-11 shrink-0 place-items-center rounded-full border border-primary/25 bg-primary/10 text-sm font-semibold text-primary shadow-inner shadow-primary/5">{number}</div>
-    <div className="min-w-0"><p className="text-xs font-medium text-primary/80">{eyebrow}</p><h2 className="mt-0.5 flex items-center gap-2 font-heading text-2xl font-semibold"><Icon className="size-4 text-primary" />{title}</h2>{description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}</div>
+  return <div className="flex items-center gap-3">
+    <div aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md border border-primary/40 bg-primary/10 font-mono text-sm font-semibold text-primary">0{number}</div>
+    <div className="min-w-0"><p className="poe-kicker">{eyebrow}</p><h2 className="mt-1 flex items-center gap-2 font-heading text-xl font-semibold sm:text-2xl"><Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />{title}</h2>{description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}</div>
   </div>;
 }
 
@@ -186,15 +191,18 @@ function MetricComparison({ label, before, after }: { label: string; before: num
   const delta = after - before;
   const percent = percentChange(before, delta);
   const direction = delta > 0 ? "text-emerald-400" : delta < 0 ? "text-red-400" : "text-muted-foreground";
-  return <div className="min-w-0 rounded-xl border border-border bg-background/40 p-3">
-    <p className="text-[10px] font-medium text-muted-foreground">{label}</p>
-    <p className="mt-1 flex items-baseline gap-1.5 whitespace-nowrap font-mono text-[13px] font-semibold tabular-nums" title={`${before} to ${after}`}><span>{formatNumber(before)}</span><span className="shrink-0 text-muted-foreground">→</span><span>{formatNumber(after)}</span></p>
-    <p className={cn("mt-1 font-mono text-xs font-semibold", direction)}>{delta > 0 ? "+" : ""}{formatNumber(delta)} <span className="font-sans font-normal">({percent > 0 ? "+" : ""}{percent.toFixed(2)}%)</span></p>
+  return <div className="poe-metric min-w-0 rounded-lg border border-border bg-background/65">
+    <p className="text-xs font-medium text-muted-foreground">{label}</p>
+    <dl className="poe-metric-values mt-2">
+      <div><dt className="text-[11px] text-muted-foreground">Equipped</dt><dd className="poe-metric-value font-mono text-sm font-semibold">{formatNumber(before)}</dd></div>
+      <div><dt className="text-[11px] text-muted-foreground">Candidate</dt><dd className="poe-metric-value font-mono text-sm font-semibold">{formatNumber(after)}</dd></div>
+    </dl>
+    <p className={cn("mt-2 border-t border-border pt-2 font-mono text-xs font-semibold break-words", direction)}><span className="sr-only">Change: </span>{delta > 0 ? "+" : ""}{formatNumber(delta)} <span className="font-sans font-normal">({percent > 0 ? "+" : ""}{percent.toFixed(2)}%)</span></p>
   </div>;
 }
 
 function Metric({ label, value, detail, icon: Icon }: { label: string; value: string; detail: string; icon: typeof Activity }) {
-  return <div className="space-y-2 p-5"><div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Icon className="size-3.5 text-primary" />{label}</div><p className="font-mono text-2xl font-semibold tracking-tight">{value}</p><p className="truncate text-xs text-muted-foreground">{detail}</p></div>;
+  return <div className="min-w-0 space-y-1.5 p-3 sm:p-4"><div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />{label}</div><p className="font-mono text-lg font-semibold break-words tabular-nums sm:text-xl">{value}</p><p className="text-xs text-muted-foreground">{detail}</p></div>;
 }
 
 function LeagueSelect({ leagues, value, currentLeague, loading, onChange }: { leagues: PoeLeague[]; value: string; currentLeague: string; loading: boolean; onChange: (value: string) => void }) {
@@ -202,7 +210,7 @@ function LeagueSelect({ leagues, value, currentLeague, loading, onChange }: { le
   const permanent = leagues.filter(isPermanentLeague);
   if (loading) return <Skeleton className="h-9 w-full" />;
   return <Select value={value} onValueChange={onChange}>
-    <SelectTrigger className="h-10 w-full bg-background/60"><SelectValue placeholder="Select league" /></SelectTrigger>
+    <SelectTrigger id="league-select" className="h-10 w-full bg-background/60"><SelectValue placeholder="Select league" /></SelectTrigger>
     <SelectContent position="popper" className="max-h-80">
       {challenge.length > 0 && <SelectGroup><SelectLabel>Current challenge leagues</SelectLabel>{challenge.map((league) => <SelectItem key={league.id} value={league.id}>{league.name}{league.id === currentLeague ? " (Current)" : ""}</SelectItem>)}</SelectGroup>}
       {challenge.length > 0 && permanent.length > 0 && <SelectSeparator />}
@@ -212,46 +220,44 @@ function LeagueSelect({ leagues, value, currentLeague, loading, onChange }: { le
 }
 
 function ItemPreview({ recommendation }: { recommendation: UpgradeRecommendation }) {
-  return <TooltipProvider delayDuration={160}>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button type="button" className="group grid h-20 w-16 place-items-center rounded-xl border border-primary/20 bg-background/65 p-1 outline-none transition-all hover:-translate-y-0.5 hover:border-primary/60 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30" aria-label={`View all stats for ${recommendation.item.name}`}>
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const { item } = recommendation;
+  return <>
+        <button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()} className="group grid size-14 place-items-center rounded-lg border border-primary/40 bg-background/65 p-1 transition-colors hover:border-primary" aria-label={`View all stats for ${item.name}`}>
           {recommendation.item.imageUrl
-            ? <Image src={recommendation.item.imageUrl} alt={`${recommendation.item.baseType} inventory artwork`} width={64} height={80} className="max-h-[4.5rem] w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)] transition-transform group-hover:scale-105" />
-            : <PackageSearch className="size-7 text-primary/70 transition-transform group-hover:scale-105" />}
+            ? <Image src={recommendation.item.imageUrl} alt="" width={64} height={80} className="max-h-11 w-auto object-contain" />
+            : <PackageSearch aria-hidden="true" className="size-6 text-primary" />}
         </button>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={10} className="block w-80 max-w-[calc(100vw-2rem)] items-stretch gap-0 overflow-hidden border border-sky-500/35 bg-[#080d18] p-0 text-foreground shadow-2xl">
-        <div className="border-b border-sky-500/25 bg-sky-500/5 px-4 py-3 text-center">
-          <p className="font-heading text-base font-semibold text-sky-200">{recommendation.item.name}</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">{recommendation.item.baseType}</p>
+      <dialog ref={dialog} onClose={() => trigger.current?.focus({ preventScroll: true })} aria-labelledby={titleId} className="poe-item-dialog m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-border bg-popover p-0 text-foreground shadow-2xl">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="min-w-0"><p className="poe-kicker">Item details</p><h4 id={titleId} className="mt-1 font-heading text-xl font-semibold break-words">{item.name}</h4><p className="mt-1 text-xs text-muted-foreground">{item.baseType} · <span className="capitalize">{item.rarity}</span></p></div>
+          <Button type="button" variant="outline" autoFocus onClick={() => dialog.current?.close()}>Close</Button>
         </div>
-        <div className="space-y-1.5 px-4 py-3 text-center text-[11px] leading-4 text-sky-300">
-          {recommendation.item.modifiers.map((modifier, index) => <p key={`${modifier.label}-${index}`}>{modifier.label}</p>)}
-        </div>
-        <div className="flex items-center justify-between border-t border-border/70 bg-background/50 px-4 py-2 font-mono text-[10px]">
-          <span className="text-muted-foreground">Listed price</span><span className="text-primary">{formatPrice(recommendation.priceInChaos)}</span>
-        </div>
-      </TooltipContent>
-    </Tooltip>
-  </TooltipProvider>;
+        <ul className="space-y-2 px-4 py-4 text-sm text-sky-300">{item.modifiers.map((modifier, index) => <li key={`${modifier.label}-${index}`}>{modifier.label}</li>)}</ul>
+        <p className="flex flex-wrap justify-between gap-2 border-t border-border bg-background/50 px-4 py-3 font-mono text-xs"><span className="text-muted-foreground">Listed price</span><span className="text-primary">{formatPrice(recommendation.priceInChaos)}</span></p>
+      </dialog>
+  </>;
 }
 
 function RecommendationCard({ recommendation, baseline, rank, league }: { recommendation: UpgradeRecommendation; baseline: Build["metrics"]; rank: number; league: string }) {
   const dps = percentChange(baseline.totalDps, recommendation.metrics.totalDps - baseline.totalDps);
   const ehp = percentChange(baseline.effectiveHitPool, recommendation.metrics.effectiveHitPool - baseline.effectiveHitPool);
   const tradeHref = recommendation.item.tradeUrl ?? `/api/trade/item?league=${encodeURIComponent(league)}&item=${encodeURIComponent(recommendation.item.id)}`;
-  return <Card className="gap-0 overflow-hidden border-white/[0.07] bg-card/90 py-0 shadow-[0_22px_55px_-42px_rgba(0,0,0,0.95)] transition-all hover:-translate-y-0.5 hover:border-primary/35">
-    <CardHeader className="grid grid-cols-[auto_1fr_auto] items-start gap-3 border-b border-border/70 px-5 py-5">
-      <div className="flex flex-col items-center gap-2"><Badge variant="outline" className="font-mono text-muted-foreground">#{rank.toString().padStart(2, "0")}</Badge><ItemPreview recommendation={recommendation} /></div>
-      <div><CardDescription className="text-xs font-medium text-primary">{slotLabels[recommendation.slot]}</CardDescription><CardTitle className="mt-1 font-heading text-xl text-sky-100">{recommendation.item.name}</CardTitle><p className="mt-1 text-xs text-muted-foreground">Instead of {recommendation.currentItem.name}</p></div>
-      <Badge className="bg-primary text-primary-foreground">{formatPrice(recommendation.priceInChaos)}</Badge>
+  return <Card className="poe-panel min-w-0 gap-0 py-0 ring-0">
+    <CardHeader className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-border px-4 py-4">
+      <ItemPreview recommendation={recommendation} />
+      <div className="min-w-0">
+        <CardDescription className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary"><span className="font-mono">#{rank.toString().padStart(2, "0")}</span><span>{slotLabels[recommendation.slot]}</span><Badge className="bg-primary text-primary-foreground">{formatPrice(recommendation.priceInChaos)}</Badge></CardDescription>
+        <CardTitle className="mt-1 font-heading text-xl break-words text-sky-100">{recommendation.item.name}</CardTitle><p className="mt-1 text-xs break-words text-muted-foreground">Instead of {recommendation.currentItem.name}</p>
+      </div>
     </CardHeader>
-    <CardContent className="space-y-4 p-5">
-      <div className="grid grid-cols-4 divide-x divide-border rounded-xl border border-border bg-background/40">{[["Damage", <Delta key="dps" value={dps} />], ["EHP", <Delta key="ehp" value={ehp} />], ["Phys. hit", <Delta key="phys" value={percentChange(baseline.physicalMaxHit, recommendation.metrics.physicalMaxHit - baseline.physicalMaxHit)} />], ["Score", <span key="score" className="font-mono font-semibold">{recommendation.score.toFixed(1)}</span>]].map(([label, value]) => <div key={label as string} className="space-y-1 px-3 py-2"><p className="text-[10px] text-muted-foreground">{label}</p>{value}</div>)}</div>
-      <div className="flex items-center justify-between gap-3"><p className="text-[10px] text-muted-foreground">Manually supplied {recommendation.item.baseType}, verified by PoB.</p><Button variant="link" size="sm" asChild className="h-auto shrink-0 px-0 text-xs"><a href={tradeHref} target="_blank" rel="noopener noreferrer" aria-label={`Open the official Path of Exile trade site for ${league}`}>Open PoE Trade<ExternalLink /></a></Button></div>
-      <div className="flex flex-wrap gap-2">{recommendation.item.modifiers.slice(0, 2).map((mod) => <Badge variant="secondary" key={mod.label} className="font-normal text-muted-foreground">{mod.label}</Badge>)}</div>
-      <Alert className="border-primary/20 bg-primary/5"><Sparkles className="text-primary" /><AlertTitle className="text-sm text-primary">Why this one stands out</AlertTitle><AlertDescription>{recommendation.explanation}</AlertDescription></Alert>
+    <CardContent className="space-y-4 p-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">{[["Damage", <Delta key="dps" value={dps} />], ["EHP", <Delta key="ehp" value={ehp} />], ["Phys. hit", <Delta key="phys" value={percentChange(baseline.physicalMaxHit, recommendation.metrics.physicalMaxHit - baseline.physicalMaxHit)} />], ["Score", <span key="score" className="font-mono font-semibold">{recommendation.score.toFixed(1)}</span>]].map(([label, value]) => <div key={label as string} className="min-w-0 space-y-1 bg-background px-3 py-2 break-words"><p className="text-xs text-muted-foreground">{label}</p>{value}</div>)}</div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3"><p className="text-xs text-muted-foreground">Manually supplied {recommendation.item.baseType}, verified by PoB.</p><Button variant="link" size="sm" asChild className="h-auto shrink-0 px-0 text-xs underline"><a href={tradeHref} target="_blank" rel="noopener noreferrer" aria-label={`Open the official Path of Exile trade site for ${league}`}>Open PoE Trade<ExternalLink /></a></Button></div>
+      <div className="flex flex-wrap gap-2">{recommendation.item.modifiers.slice(0, 2).map((mod) => <Badge variant="secondary" key={mod.label} className="h-auto max-w-full text-left font-normal whitespace-normal text-muted-foreground">{mod.label}</Badge>)}</div>
+      <Alert role="note" className="border-primary/20 bg-primary/5"><Sparkles className="text-primary" /><AlertTitle className="text-sm text-primary">Why this one stands out</AlertTitle><AlertDescription>{recommendation.explanation}</AlertDescription></Alert>
     </CardContent>
   </Card>;
 }
@@ -263,13 +269,13 @@ function CandidateEvaluationCard({ evaluation, baseline, dpsLabel }: { evaluatio
     mixed: { label: "Mixed trade-off", card: "border-amber-500/30", badge: "border-amber-500/35 bg-amber-500/10 text-amber-200" },
     unchanged: { label: "No measurable change", card: "border-border", badge: "border-border bg-muted/40 text-muted-foreground" },
   }[evaluation.verdict];
-  return <Card className={cn("gap-0 overflow-hidden bg-card/70 py-0 shadow-none", verdict.card)}>
-    <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border/70 px-5 py-4">
-      <div className="min-w-0"><CardDescription className="text-xs font-medium text-primary">{slotLabels[evaluation.slot]} · PoB result</CardDescription><CardTitle className="mt-1 truncate font-heading text-base text-sky-100">{evaluation.item.name}</CardTitle><p className="mt-1 text-xs text-muted-foreground">Compared with {evaluation.currentItem.name}</p></div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5"><Badge variant="outline" className={verdict.badge}>{verdict.label}</Badge><span className="text-[10px] text-muted-foreground">{evaluation.qualified ? "Selected for your goal" : "Not selected for your goal"}</span></div>
+  return <Card className={cn("poe-panel min-w-0 gap-0 py-0 ring-0", verdict.card)}>
+    <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4">
+      <div className="min-w-0"><CardDescription className="text-xs font-medium text-primary">{slotLabels[evaluation.slot]} · PoB result</CardDescription><CardTitle className="mt-1 font-heading text-base break-words text-sky-100">{evaluation.item.name}</CardTitle><p className="mt-1 text-xs text-muted-foreground">Compared with {evaluation.currentItem.name}</p></div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><Badge variant="outline" className={verdict.badge}>{verdict.label}</Badge><span>{evaluation.qualified ? "Selected for your goal" : "Not selected for your goal"}</span></div>
     </CardHeader>
-    <CardContent className="space-y-3 p-5">
-      <div className="grid gap-2 sm:grid-cols-[1.25fr_1fr_1fr]"><MetricComparison label={dpsLabel} before={baseline.totalDps} after={evaluation.metrics.totalDps} /><MetricComparison label="Effective hit pool" before={baseline.effectiveHitPool} after={evaluation.metrics.effectiveHitPool} /><MetricComparison label="Physical max hit" before={baseline.physicalMaxHit} after={evaluation.metrics.physicalMaxHit} /></div>
+    <CardContent className="space-y-3 p-4">
+      <div className="poe-metrics"><MetricComparison label={dpsLabel} before={baseline.totalDps} after={evaluation.metrics.totalDps} /><MetricComparison label="Effective hit pool" before={baseline.effectiveHitPool} after={evaluation.metrics.effectiveHitPool} /><MetricComparison label="Physical max hit" before={baseline.physicalMaxHit} after={evaluation.metrics.physicalMaxHit} /></div>
       <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/25 px-3 py-2 text-xs"><span className="text-muted-foreground">Goal-weighted score</span><span className="font-mono font-semibold">{evaluation.score.toFixed(2)}</span></div>
       {evaluation.verdict === "unchanged" && <Alert className="border-sky-500/25 bg-sky-500/5"><PackageSearch className="text-sky-300" /><AlertTitle>PoB returned identical results</AlertTitle><AlertDescription>This is not being treated as a downgrade. Check that the candidate can be equipped in the active item set and that PoB&apos;s active skill and configuration are the ones you expect.</AlertDescription></Alert>}
       {!evaluation.qualified && <Alert className="border-amber-500/25 bg-amber-500/5"><PackageSearch className="text-amber-300" /><AlertTitle>Why it wasn&apos;t selected for this goal</AlertTitle><AlertDescription>{evaluation.rejectionReasons.join(" ")}</AlertDescription></Alert>}
@@ -339,9 +345,10 @@ function WeightedSearchEditor({
             <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               role="combobox"
+              aria-label="Search trade stats"
               aria-autocomplete="list"
               aria-expanded={statSearchOpen}
-              aria-controls={`stat-options-${slot}`}
+              aria-controls={statSearchOpen && filteredStatOptions.length ? `stat-options-${slot}` : undefined}
               value={statSearch}
               placeholder="Search trade stats..."
               autoComplete="off"
@@ -478,7 +485,7 @@ export default function OptimizerDashboard() {
       setResult(status.result ?? null);
       window.localStorage.removeItem(activeJobKey);
       setActiveJobId(null);
-      window.setTimeout(() => document.getElementById("results")?.scrollIntoView({ behavior: "smooth" }), 20);
+      window.setTimeout(() => scrollToSection("results"), 20);
     }).catch((caught) => {
       if (caught instanceof DOMException && caught.name === "AbortError") return;
       window.localStorage.removeItem(activeJobKey);
@@ -570,7 +577,7 @@ export default function OptimizerDashboard() {
         setResult(completed.result ?? null);
         window.localStorage.removeItem(activeJobKey);
         setActiveJobId(null);
-        window.setTimeout(() => document.getElementById("results")?.scrollIntoView({ behavior: "smooth" }), 20);
+        window.setTimeout(() => scrollToSection("results"), 20);
         return;
       }
       if (!response.ok) {
@@ -606,7 +613,7 @@ export default function OptimizerDashboard() {
       }
       handleLine(buffer);
       if (!completed) throw new Error("The optimizer ended before returning results.");
-      setTimeout(() => document.getElementById("results")?.scrollIntoView({ behavior: "smooth" }), 20);
+      setTimeout(() => scrollToSection("results"), 20);
     } catch (caught) {
       setOptimizationError(caught instanceof Error ? caught.message : "The optimizer could not evaluate the pasted candidates.");
     } finally {
@@ -742,48 +749,53 @@ export default function OptimizerDashboard() {
     }));
     return [...measured, ...affixes];
   };
-  const prepareManualSearch = () => document.getElementById("manual-candidates")?.scrollIntoView({ behavior: "smooth" });
+  const prepareManualSearch = () => scrollToSection("manual-candidates");
 
   const summaryMetrics = result?.baselineMetrics ?? build?.metrics;
   const summaryDpsMetric = result?.dpsMetric ?? build?.dpsMetric;
 
   return <main className="min-h-screen text-foreground">
     <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-background/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between px-4 sm:px-6">
-        <a className="flex items-center gap-3" href="#top" aria-label="PoE Upgrade Optimizer home"><div className="grid size-10 place-items-center rounded-xl border border-primary/30 bg-primary/10 shadow-inner shadow-primary/10"><WandSparkles className="size-5 text-primary" /></div><div className="leading-none"><p className="font-heading text-base font-semibold"><span className="text-primary">PoE</span> Upgrade Optimizer</p><p className="mt-1.5 text-[11px] text-muted-foreground">Build upgrades, clearly explained</p></div></a>
-        <div className="flex items-center gap-2"><Badge variant="outline" className="hidden gap-1.5 sm:flex">{leagueSource === "official" ? <Wifi className="size-3 text-emerald-400" /> : <WifiOff className="size-3 text-amber-400" />}{leagueSource === "official" ? "Leagues are live" : "Using saved leagues"}</Badge><Badge className="max-w-40 truncate bg-primary/15 text-primary hover:bg-primary/15">{leagueLoading ? "Finding league..." : league}</Badge></div>
+      <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-4 sm:gap-x-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <a className="flex min-h-14 min-w-0 items-center gap-2 py-2 sm:min-h-[4.5rem] sm:gap-3" href="#top" aria-label="PoE Upgrade Optimizer home"><div className="grid size-9 shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary/10 shadow-inner shadow-primary/10 sm:size-10"><WandSparkles className="size-5 text-primary" /></div><div className="min-w-0 leading-none"><p className="font-heading text-sm leading-tight font-semibold sm:text-base"><span className="text-primary">PoE</span> Upgrade Optimizer</p><p className="mt-1.5 hidden text-[11px] text-muted-foreground sm:block">Build upgrades, clearly explained</p></div></a>
+        <div className="flex items-center gap-2"><Badge variant="outline" className="hidden gap-1.5 sm:flex">{leagueSource === "official" ? <Wifi className="size-3 text-emerald-400" /> : <WifiOff className="size-3 text-amber-400" />}{leagueSource === "official" ? "Leagues are live" : "Using saved leagues"}</Badge><Badge className="max-w-24 truncate bg-primary/15 text-primary hover:bg-primary/15 sm:max-w-40">{leagueLoading ? "Finding league..." : league}</Badge></div>
+        <PortfolioNavigation />
       </div>
     </header>
 
-    <section id="top" className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center lg:py-20">
-      <div><Badge variant="outline" className="mb-5 border-primary/25 bg-primary/5 text-primary"><Sparkles className="size-3" />Made for Path of Exile players</Badge><h1 className="max-w-4xl font-heading text-5xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-7xl">Find upgrades your build can <span className="text-primary">actually use.</span></h1><p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">Bring your PoB, set a budget, and compare real trade items with exact Path of Building calculations. No guesswork, just a clearer way to spend your currency.</p></div>
-      <Card className="border-primary/20 bg-card/75 shadow-[0_24px_70px_-46px_rgba(232,169,70,0.45)] backdrop-blur"><CardHeader><CardDescription className="text-xs font-medium text-primary">How it works</CardDescription><CardTitle className="font-heading text-2xl">From build to shortlist</CardTitle></CardHeader><CardContent className="space-y-4">{[["1", "Import", "Paste your PoB build."], ["2", "Choose", "Set a budget and priorities."], ["3", "Compare", "Let PoB check each item."]].map(([step, title, detail]) => <div key={step} className="flex gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/12 text-xs font-semibold text-primary">{step}</span><div><p className="text-sm font-medium">{title}</p><p className="text-xs text-muted-foreground">{detail}</p></div></div>)}</CardContent></Card>
+    <section id="top" className="poe-shell scroll-mt-32 pt-7 pb-5 sm:pt-10 sm:pb-7 lg:scroll-mt-20">
+      <p className="poe-kicker flex items-center gap-2"><Sparkles aria-hidden="true" className="size-4" /> Path of Exile · Build workshop</p>
+      <h1 className="mt-2 max-w-3xl font-heading text-[clamp(2rem,4.5vw,3.5rem)] leading-[1.05] font-semibold tracking-tight">Find upgrades your build can <span className="text-primary">actually use.</span></h1>
+      <p className="mt-3 max-w-[var(--wl-measure)] text-sm leading-[var(--wl-leading)] text-muted-foreground sm:text-base">Paste your Path of Building export, set a budget, and use exact PoB calculations to compare the real items you find on trade.</p>
+      <ol className="mt-5 grid grid-cols-3 gap-1.5 text-xs text-muted-foreground sm:max-w-xl sm:gap-3">
+        {["Import build", "Find items", "Compare in PoB"].map((step, index) => <li key={step} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-2"><span aria-hidden="true" className="font-mono font-semibold text-primary">0{index + 1}</span>{step}</li>)}
+      </ol>
     </section>
 
-    <section className="mx-auto max-w-7xl space-y-4 px-4 pb-12 sm:px-6">
-      {loading && !build && <Card className="border-sky-400/25 bg-sky-400/[0.06]"><CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium text-sky-200">{queueStatus.state === "queued" ? `Your saved comparison is number ${queueStatus.position} in line` : queueStatus.state === "running" ? `Your saved comparison is running · ${processingSeconds} seconds` : "Reconnecting to your saved comparison"}</p><p className="mt-1 text-xs text-muted-foreground">You can close this page. This browser will reconnect to job {activeJobId?.slice(0, 8)} when you return.</p></div>{activeJobId && <Button variant="outline" size="sm" onClick={() => void cancelActiveJob()}><Trash2 />Cancel</Button>}</CardContent></Card>}
+    <section className="poe-shell poe-workspace space-y-4 pb-8 sm:pb-12" aria-label="Upgrade workspace">
+      {loading && !build && <Card className="poe-progress ring-0"><CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="poe-kicker mb-1">Saved comparison</p><p role="status" className="text-sm font-medium text-[var(--wl-info)]">{queueStatus.state === "queued" ? `Your saved comparison is number ${queueStatus.position} in line` : queueStatus.state === "running" ? "Your saved comparison is running" : "Reconnecting to your saved comparison"}</p>{queueStatus.state === "running" && <p className="mt-1 font-mono text-xs tabular-nums">{processingSeconds}s elapsed</p>}<p className="mt-1 text-xs text-muted-foreground">You can close this page. This browser will reconnect to job {activeJobId?.slice(0, 8)} when you return.</p></div>{activeJobId && <Button variant="outline" size="sm" onClick={() => void cancelActiveJob()}><Trash2 />Cancel</Button>}</CardContent></Card>}
       {optimizationError && !build && <Alert variant="destructive"><AlertTitle>Saved comparison needs attention</AlertTitle><AlertDescription>{optimizationError}</AlertDescription></Alert>}
-      <Card className="border-white/[0.07] bg-card/90 shadow-[0_28px_70px_-52px_rgba(0,0,0,0.95)]">
+      <Card className="poe-panel ring-0">
         <CardHeader className="flex flex-col gap-5 border-b border-border/70 sm:flex-row sm:items-center sm:justify-between"><SectionHeading number="1" eyebrow="Import" title="Start with your build" icon={Import} />{build && <Badge className="gap-1 bg-emerald-500/15 text-emerald-300"><CheckCircle2 className="size-3" />Build ready</Badge>}</CardHeader>
         <CardContent className="grid min-w-0 gap-6 pt-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="min-w-0 space-y-2"><div className="flex items-center justify-between gap-3"><Label htmlFor="pob">Path of Building code or pobb.in link</Label>{pobCode && <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{pobCode.length.toLocaleString()} characters</span>}</div><Textarea id="pob" value={pobCode} wrap="soft" spellCheck={false} placeholder="Paste your eNrt... code or https://pobb.in/... link" onChange={(event) => setPobCode(event.target.value)} className="h-32 max-h-80 min-h-28 resize-y bg-background/60 font-mono text-xs leading-5" /><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs leading-5 text-muted-foreground">We&apos;ll read your active gear, main skill, and saved configuration.</p><Button onClick={importBuild} disabled={importing || !pobCode.trim()} className="shrink-0 shadow-lg shadow-primary/10">{importing ? <Loader2 className="animate-spin" /> : <Import />} {importing ? "Reading your build..." : "Import my build"}<ArrowRight /></Button></div></div>
-          <div className="min-w-0 space-y-3 rounded-xl border border-border bg-background/35 p-4"><div className="flex items-center justify-between"><Label>League</Label>{league === currentLeague && !leagueLoading && <Badge variant="secondary" className="gap-1 text-[10px]"><Sparkles className="size-3 text-primary" />Current league</Badge>}</div><LeagueSelect leagues={leagues} value={league} currentLeague={currentLeague} loading={leagueLoading} onChange={setLeague} /><p className="text-xs leading-5 text-muted-foreground">We keep this synced with the official PoE league feed. {leagueGroups.challenge} challenge and {leagueGroups.permanent} permanent leagues are available.</p></div>
-          {error && <Alert variant="destructive" className="lg:col-span-2"><AlertTitle>Import failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+          <div className="min-w-0 space-y-2"><div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><Label htmlFor="pob">Path of Building code or pobb.in link</Label>{pobCode && <span className="font-mono text-xs text-muted-foreground">{pobCode.length.toLocaleString()} characters</span>}</div><Textarea id="pob" aria-invalid={error ? true : undefined} aria-describedby={error ? "pob-help pob-error" : "pob-help"} value={pobCode} wrap="soft" spellCheck={false} placeholder="Paste your eNrt... code or https://pobb.in/... link" onChange={(event) => { setPobCode(event.target.value); if (error) setError(""); }} className="h-24 max-h-80 min-h-24 resize-y bg-background/60 font-mono text-xs leading-5" /><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p id="pob-help" className="text-xs leading-5 text-muted-foreground">We&apos;ll read your active gear, main skill, and saved configuration.</p><Button onClick={importBuild} disabled={importing || !pobCode.trim()} className="shrink-0">{importing ? <Loader2 className="animate-spin" /> : <Import />} {importing ? "Reading your build..." : "Import my build"}<ArrowRight /></Button></div></div>
+          <div className="min-w-0 space-y-3 rounded-xl border border-border bg-background/35 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><Label htmlFor="league-select">League</Label>{league === currentLeague && !leagueLoading && <Badge variant="secondary" className="gap-1 text-[10px]"><Sparkles className="size-3 text-primary" />Current league</Badge>}</div><LeagueSelect leagues={leagues} value={league} currentLeague={currentLeague} loading={leagueLoading} onChange={setLeague} /><p className="text-xs leading-5 text-muted-foreground">We keep this synced with the official PoE league feed. {leagueGroups.challenge} challenge and {leagueGroups.permanent} permanent leagues are available.</p></div>
+          {error && <Alert id="pob-error" variant="destructive" className="lg:col-span-2"><AlertTitle>Import failed</AlertTitle><AlertDescription>{error} Paste a fresh export or check the pobb.in link, then try again.</AlertDescription></Alert>}
         </CardContent>
       </Card>
 
-      {!build ? <Card className="border-dashed border-border/70 bg-card/35 py-14 text-center shadow-none"><CardContent className="flex flex-col items-center"><div className="mb-4 grid size-12 place-items-center rounded-full bg-primary/8"><LockKeyhole className="size-5 text-primary/70" /></div><CardTitle className="font-heading text-2xl">Your build summary will appear here</CardTitle><CardDescription className="mt-2 max-w-md leading-5">Paste a PoB above and we&apos;ll walk you through your current gear, search preferences, and item comparisons.</CardDescription></CardContent></Card> : <>
-        <Card className="overflow-hidden border-white/[0.07] bg-card/90 py-0 shadow-[0_24px_60px_-48px_rgba(0,0,0,0.95)]">
-          <div className="grid lg:grid-cols-[390px_1fr]"><div className="flex items-center gap-4 border-b border-border p-6 lg:border-r lg:border-b-0"><div className="grid size-16 shrink-0 place-items-center rounded-2xl border border-primary/25 bg-primary/10 font-heading text-3xl text-primary shadow-inner shadow-primary/10">{build.character.name.charAt(0).toUpperCase()}</div><div className="min-w-0"><Badge variant="outline" className="mb-2">Level {build.character.level}</Badge><h2 className="truncate font-heading text-2xl font-semibold">{build.character.name}</h2><p className="mt-1 text-sm text-muted-foreground">{build.character.ascendancy} {build.character.className} · {build.character.mainSkill}</p></div></div>{summaryMetrics && <div className="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"><Metric label={dpsMetricLabel(summaryDpsMetric)} value={summaryMetrics.totalDps >= 1_000_000 ? `${(summaryMetrics.totalDps / 1_000_000).toFixed(1)}M` : formatNumber(summaryMetrics.totalDps)} detail={result ? "Validated PoB baseline" : build.character.mainSkill} icon={Zap} /><Metric label="Effective hit pool" value={formatNumber(summaryMetrics.effectiveHitPool)} detail={result ? "Validated PoB baseline" : "From your saved PoB config"} icon={HeartPulse} /><Metric label="Physical max hit" value={formatNumber(summaryMetrics.physicalMaxHit)} detail={result ? "Validated PoB baseline" : "From your saved PoB config"} icon={Shield} /><Metric label="Resistances" value={`${summaryMetrics.fireResistance}/${summaryMetrics.coldResistance}/${summaryMetrics.lightningResistance}`} detail={`Chaos resistance ${summaryMetrics.chaosResistance}%`} icon={Gauge} /></div>}</div>
+      {!build ? <Card className="border border-dashed border-border bg-card/35 py-4 shadow-none ring-0"><CardContent className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><PackageSearch aria-hidden="true" className="size-5" /></span><div><CardTitle className="font-heading text-lg">Your build summary will appear here</CardTitle><CardDescription className="mt-1 leading-5">Import a PoB to see your gear, skill links, and saved stats before comparing upgrades.</CardDescription></div></CardContent></Card> : <>
+        <Card className="poe-panel overflow-hidden py-0 ring-0">
+          <div className="grid lg:grid-cols-[minmax(15rem,1fr)_2.25fr]"><div className="flex items-center gap-3 border-b border-border p-4 lg:border-r lg:border-b-0"><div aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-2xl border border-primary/25 bg-primary/10 font-heading text-3xl text-primary shadow-inner shadow-primary/10">{build.character.name.charAt(0).toUpperCase()}</div><div className="min-w-0"><Badge variant="outline" className="mb-2">Level {build.character.level}</Badge><h2 className="font-heading text-xl font-semibold break-words">{build.character.name}</h2><p className="mt-1 text-sm text-muted-foreground">{build.character.ascendancy} {build.character.className} · {build.character.mainSkill}</p></div></div>{summaryMetrics && <div className="grid grid-cols-2 gap-px bg-border [&>div]:bg-card md:grid-cols-4"><Metric label={dpsMetricLabel(summaryDpsMetric)} value={summaryMetrics.totalDps >= 1_000_000 ? `${(summaryMetrics.totalDps / 1_000_000).toFixed(1)}M` : formatNumber(summaryMetrics.totalDps)} detail={result ? "Validated PoB baseline" : build.character.mainSkill} icon={Zap} /><Metric label="Effective hit pool" value={formatNumber(summaryMetrics.effectiveHitPool)} detail={result ? "Validated PoB baseline" : "From your saved PoB config"} icon={HeartPulse} /><Metric label="Physical max hit" value={formatNumber(summaryMetrics.physicalMaxHit)} detail={result ? "Validated PoB baseline" : "From your saved PoB config"} icon={Shield} /><Metric label="Resistances" value={`${summaryMetrics.fireResistance}/${summaryMetrics.coldResistance}/${summaryMetrics.lightningResistance}`} detail={`Chaos resistance ${summaryMetrics.chaosResistance}%`} icon={Gauge} /></div>}</div>
         </Card>
 
         {build.kalandrasTouch && <Alert className="border-sky-400/25 bg-sky-400/[0.06]"><Copy className="text-sky-300" /><AlertTitle>Kalandra&apos;s Touch detected</AlertTitle><AlertDescription>{slotLabels[build.kalandrasTouch.touchSlot]} is shown as a second copy of {slotLabels[build.kalandrasTouch.sourceSlot]}. Every ring candidate will be duplicated into both ring slots during the PoB comparison.</AlertDescription></Alert>}
 
         <div className="space-y-4">
-          <Card className="overflow-hidden border-white/[0.07] bg-card/90 shadow-[0_24px_60px_-48px_rgba(0,0,0,0.95)]"><CardHeader className="border-b border-border/70"><SectionHeading number="2" eyebrow="Review" title="What you&apos;re wearing" icon={PackageSearch} /></CardHeader><CardContent className="pt-6"><EquippedInventory build={build} /></CardContent></Card>
+          <Card className="poe-panel overflow-hidden ring-0"><CardHeader className="border-b border-border"><SectionHeading number="2" eyebrow="Review" title="What you&apos;re wearing" icon={PackageSearch} /></CardHeader><CardContent><EquippedInventory build={build} /></CardContent></Card>
 
-          <Card className="border-white/[0.07] bg-card/90 shadow-[0_24px_60px_-48px_rgba(0,0,0,0.95)]"><CardHeader><SectionHeading number="3" eyebrow="Preferences" title="What are you looking for?" description="These choices will set the default filters for your trade searches." icon={Activity} /></CardHeader><CardContent className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-[1fr_180px]"><div className="space-y-2"><Label htmlFor="budget">Budget</Label><div className="grid grid-cols-[minmax(0,1fr)_8rem]"><Input id="budget" type="number" min="1" value={budget} onChange={(event) => setBudget(Math.max(1, Number(event.target.value)))} className="h-11 rounded-r-none bg-background/60 font-mono text-lg" /><Select value={currency} onValueChange={(value) => setCurrency(value as "chaos" | "divine")}><SelectTrigger className="h-11 w-full rounded-l-none border-l-0 bg-background/60 data-[size=default]:h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="divine">Divine</SelectItem><SelectItem value="chaos">Chaos</SelectItem></SelectContent></Select></div></div><div className="space-y-2"><Label>Market</Label><div className="flex h-11 items-center gap-2 rounded-lg border border-input bg-background/60 px-3 text-sm"><CircleDollarSign className="size-4 text-primary" /><span className="truncate">{league}</span></div></div></div>
+          <Card className="poe-panel ring-0"><CardHeader><SectionHeading number="3" eyebrow="Preferences" title="What are you looking for?" description="These choices will set the default filters for your trade searches." icon={Activity} /></CardHeader><CardContent className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-[1fr_180px]"><div className="space-y-2"><Label htmlFor="budget">Budget</Label><div className="grid grid-cols-[minmax(0,1fr)_8rem]"><Input id="budget" type="number" min="1" value={budget} onChange={(event) => setBudget(Math.max(1, Number(event.target.value)))} className="h-11 rounded-r-none bg-background/60 font-mono text-lg" /><Select value={currency} onValueChange={(value) => setCurrency(value as "chaos" | "divine")}><SelectTrigger aria-label="Budget currency" className="h-11 w-full rounded-l-none border-l-0 bg-background/60 data-[size=default]:h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="divine">Divine</SelectItem><SelectItem value="chaos">Chaos</SelectItem></SelectContent></Select></div></div><div className="space-y-2"><Label>Market</Label><div className="flex h-11 items-center gap-2 rounded-lg border border-input bg-background/60 px-3 text-sm"><CircleDollarSign className="size-4 text-primary" /><span className="truncate">{league}</span></div></div></div>
             <div className="space-y-2"><Label>What matters most?</Label><ToggleGroup type="single" variant="outline" value={goal} onValueChange={(value) => value && changeGoal(value as OptimizationGoal)} className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3">{(["dps", "balanced", "survivability"] as const).map((value) => { const Icon = value === "dps" ? Sword : value === "balanced" ? Scale : Shield; return <ToggleGroupItem key={value} value={value} className="h-20 flex-col gap-1 rounded-xl data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary"><Icon className="size-5" /><span className="text-xs font-semibold">{value === "dps" ? "More damage" : value === "balanced" ? "A good balance" : "More defense"}</span><span className="text-[10px] font-normal text-muted-foreground">{value === "dps" ? "Offense first" : value === "balanced" ? "Damage and defense" : "Survival first"}</span></ToggleGroupItem>; })}</ToggleGroup></div>
             <div className="space-y-3"><div className="flex items-center justify-between"><Label>Gear you&apos;re open to replacing</Label><Badge variant="outline">{slots.length} selected</Badge></div><div className="grid grid-cols-2 gap-2">{EQUIPMENT_SLOTS.map((slot) => <Label key={slot} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-background/30 p-3 text-xs font-normal transition-colors hover:bg-accent", slots.includes(slot) && "border-primary/35 bg-primary/5")}><Checkbox checked={slots.includes(slot)} onCheckedChange={() => toggleSlot(slot)} />{slotLabels[slot]}</Label>)}</div></div>
             <Separator />
@@ -792,7 +804,7 @@ export default function OptimizerDashboard() {
           </CardContent></Card>
         </div>
 
-        <Card id="manual-candidates" className="scroll-mt-24 border-white/[0.07] bg-card/90 shadow-[0_24px_60px_-48px_rgba(0,0,0,0.95)]">
+        <Card id="manual-candidates" className="poe-panel scroll-mt-32 ring-0 lg:scroll-mt-24">
           <CardHeader className="flex flex-col gap-4 border-b border-border/70 sm:flex-row sm:items-center sm:justify-between">
             <SectionHeading number="4" eyebrow="Find candidates" title="Bring back a few contenders" icon={ClipboardPaste} />
             <Badge variant="outline">{candidates.length} of 20 saved</Badge>
@@ -803,7 +815,7 @@ export default function OptimizerDashboard() {
                 <h3 className="font-heading text-xl font-semibold">Search PoE Trade</h3>
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">Choose a build archetype, then let Path of Building measure how each compatible stat affects this exact build.</p>
               </div>
-              <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/[0.04] p-4"><div className="flex items-center justify-between gap-3"><Label>Build archetype</Label>{weightPreset === "auto" && <Badge variant="secondary">Recommended</Badge>}</div><Select value={weightPreset} onValueChange={(value) => changeWeightPreset(value as WeightPreset)}><SelectTrigger className="h-11 w-full bg-background/70"><SelectValue /></SelectTrigger><SelectContent>{WEIGHT_PRESETS.map((preset) => <SelectItem key={preset.id} value={preset.id}>{preset.label}</SelectItem>)}</SelectContent></Select><p className="text-xs leading-5 text-muted-foreground">{WEIGHT_PRESETS.find((preset) => preset.id === weightPreset)?.description}</p></div>
+              <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/[0.04] p-4"><div className="flex items-center justify-between gap-3"><Label htmlFor="build-archetype">Build archetype</Label>{weightPreset === "auto" && <Badge variant="secondary">Recommended</Badge>}</div><Select value={weightPreset} onValueChange={(value) => changeWeightPreset(value as WeightPreset)}><SelectTrigger id="build-archetype" className="h-11 w-full bg-background/70"><SelectValue /></SelectTrigger><SelectContent>{WEIGHT_PRESETS.map((preset) => <SelectItem key={preset.id} value={preset.id}>{preset.label}</SelectItem>)}</SelectContent></Select><p className="text-xs leading-5 text-muted-foreground">{WEIGHT_PRESETS.find((preset) => preset.id === weightPreset)?.description}</p></div>
               <Alert className="border-primary/20 bg-primary/5"><Calculator className="text-primary" /><AlertTitle>Preset first, measured weights second</AlertTitle><AlertDescription>The preset limits each item class to relevant stats. Use Calculate with PoB on a slot to replace the starting values with measured multipliers and a current-item score threshold.</AlertDescription></Alert>
               <div className="grid gap-2 sm:grid-cols-2">
                 {slots.map((slot) => {
@@ -845,7 +857,7 @@ export default function OptimizerDashboard() {
                 <h3 className="font-heading text-xl font-semibold">Paste an item you like</h3>
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">Copy the full item text beginning with <span className="font-mono text-foreground">Item Class:</span>. If it includes a <span className="font-mono text-foreground">Note:</span> line, we&apos;ll use that listing price automatically.</p>
               </div>
-              <div className="space-y-2"><Label>Replacement slot</Label><Select value={candidateSlot} onValueChange={(value) => setCandidateSlot(value as EquipmentSlot)} disabled={!slots.length}><SelectTrigger className="h-10 w-full bg-background/60"><SelectValue /></SelectTrigger><SelectContent>{slots.map((slot) => <SelectItem key={slot} value={slot}>{slotLabels[slot]}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-2"><Label htmlFor="replacement-slot">Replacement slot</Label><Select value={candidateSlot} onValueChange={(value) => setCandidateSlot(value as EquipmentSlot)} disabled={!slots.length}><SelectTrigger id="replacement-slot" className="h-10 w-full bg-background/60"><SelectValue /></SelectTrigger><SelectContent>{slots.map((slot) => <SelectItem key={slot} value={slot}>{slotLabels[slot]}</SelectItem>)}</SelectContent></Select></div>
               <div className="space-y-2"><Label htmlFor="candidate-text">Copied item text</Label><Textarea id="candidate-text" value={candidateText} onChange={(event) => setCandidateText(event.target.value)} spellCheck={false} placeholder={'Item Class: Rings\nRarity: Rare\nExample Ring\nAmethyst Ring\n--------\n...\n--------\nNote: ~price 2 divine'} className="min-h-48 resize-y bg-background/60 font-mono text-xs leading-5" /></div>
               <Button onClick={addCandidate} disabled={!candidateText.trim() || !slots.length} className="w-full"><ClipboardPaste />Save this candidate</Button>
               {candidateError && <Alert variant="destructive"><AlertTitle>Candidate not added</AlertTitle><AlertDescription>{candidateError}</AlertDescription></Alert>}
@@ -854,16 +866,24 @@ export default function OptimizerDashboard() {
             <div className="space-y-4 border-t border-border pt-6 lg:col-span-2">
               <div className="flex items-center justify-between gap-3"><div><h3 className="font-heading text-xl font-semibold">Compare them with your build</h3><p className="mt-1 text-sm text-muted-foreground">Path of Building will equip each item and show you what genuinely changes.</p></div><Badge variant="secondary">{candidates.length} ready</Badge></div>
               {candidates.length > 0 ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{candidates.map((candidate) => <Card key={candidate.id} className="gap-3 border-border/70 bg-background/35 p-4 shadow-none"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-medium text-primary">{slotLabels[candidate.slot]}</p><p className="mt-1 truncate font-heading text-base font-semibold text-amber-100">{candidate.item.name}</p><p className="truncate text-[11px] text-muted-foreground">{candidate.item.baseType}</p></div><Button variant="ghost" size="icon-sm" onClick={() => removeCandidate(candidate.id)} aria-label={`Remove ${candidate.item.name}`}><Trash2 /></Button></div><div className="flex items-center justify-between border-t border-border/60 pt-3"><span className="text-xs text-muted-foreground">{candidate.item.modifiers.length} parsed stats</span><Badge variant={candidate.price.amount > 0 ? "default" : "secondary"}>{candidate.price.amount > 0 ? `${candidate.price.amount} ${candidate.price.currency === "divine" ? "div" : candidate.price.currency}` : "Price not included"}</Badge></div></Card>)}</div> : <Alert className="border-dashed"><PackageSearch /><AlertTitle>Your shortlist is empty</AlertTitle><AlertDescription>Find a few compatible items on the official trade site, then paste each one above.</AlertDescription></Alert>}
-              <Button size="lg" className="w-full shadow-lg shadow-primary/10" onClick={run} disabled={loading || !candidates.length}>{loading ? <Loader2 className="animate-spin" /> : <DatabaseZap />}{loading ? queueStatus.state === "queued" ? `Waiting in PoB queue · position ${queueStatus.position}` : queueStatus.state === "running" ? `PoB is checking your items · ${processingSeconds}s` : "Joining the PoB queue..." : `Compare ${candidates.length || ""} candidate${candidates.length === 1 ? "" : "s"}`}<ArrowRight /></Button>
-              {loading && <div className="rounded-xl border border-sky-400/20 bg-sky-400/5 px-4 py-3 text-center"><p className="text-xs font-medium text-sky-200">{queueStatus.state === "queued" ? `You are number ${queueStatus.position} in the queue` : queueStatus.state === "running" ? `Processing for ${processingSeconds} second${processingSeconds === 1 ? "" : "s"}` : "Connecting to the comparison service"}</p><p className="mt-1 text-[11px] leading-5 text-muted-foreground">{activeJobId ? `Your place is saved, so you can close this page and return later.${queueStatus.queued > 0 ? ` ${queueStatus.queued} comparison${queueStatus.queued === 1 ? " is" : "s are"} waiting.` : ""}` : "Comparisons run in order with limited concurrency to keep the Path of Building service responsive."}</p>{activeJobId && <Button variant="ghost" size="sm" className="mt-2" onClick={() => void cancelActiveJob()}><Trash2 />Cancel comparison</Button>}</div>}
-              {optimizationError && <Alert variant="destructive"><AlertTitle>Optimization failed</AlertTitle><AlertDescription>{optimizationError}</AlertDescription></Alert>}
+              <Button size="lg" className="h-auto min-h-10 w-full whitespace-normal" onClick={run} disabled={loading || !candidates.length}>{loading ? <Loader2 className="animate-spin" /> : <DatabaseZap />}{loading ? queueStatus.state === "queued" ? `Waiting in PoB queue · position ${queueStatus.position}` : queueStatus.state === "running" ? "PoB is checking your items" : "Joining the PoB queue..." : `Compare ${candidates.length || ""} candidate${candidates.length === 1 ? "" : "s"}`}<ArrowRight /></Button>
+              {loading && <div className="poe-progress flex flex-col gap-2 rounded-xl px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="poe-kicker mb-1">Comparison progress</p>
+                  <p role="status" className="text-sm font-medium text-[var(--wl-info)]">{queueStatus.state === "queued" ? `You are number ${queueStatus.position} in the queue` : queueStatus.state === "running" ? "Path of Building is evaluating your items" : "Connecting to the comparison service"}</p>
+                  {queueStatus.state === "running" && <p className="mt-1 font-mono text-xs tabular-nums">Processing for {processingSeconds} second{processingSeconds === 1 ? "" : "s"}</p>}
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{activeJobId ? `Your place is saved, so you can close this page and return later.${queueStatus.queued > 0 ? ` ${queueStatus.queued} waiting.` : ""}` : "Comparisons run in order with limited concurrency to keep the Path of Building service responsive."}</p>
+                </div>
+                {activeJobId && <Button variant="outline" size="sm" onClick={() => void cancelActiveJob()}><Trash2 />Cancel comparison</Button>}
+              </div>}
+              {optimizationError && <Alert variant="destructive"><AlertTitle>Optimization failed</AlertTitle><AlertDescription>{optimizationError} Your shortlist is still saved here. Check the message, then compare again.</AlertDescription></Alert>}
             </div>
           </CardContent>
         </Card>
       </>}
     </section>
 
-    {result && <section id="results" className="mx-auto max-w-7xl space-y-5 px-4 py-16 sm:px-6">
+    {result && <section id="results" className="poe-shell poe-workspace scroll-mt-32 space-y-5 pt-5 pb-12 lg:scroll-mt-20" aria-label="Comparison results">
       <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between"><div><Badge variant="outline" className="mb-3 gap-1 text-emerald-300"><CheckCircle2 className="size-3" />Verified by Path of Building · {result.evaluatedCandidates} checked</Badge><h2 className="font-heading text-4xl font-semibold">Here&apos;s what PoB calculated</h2><p className="mt-2 text-sm text-muted-foreground">Calculated by {result.engineVersion ?? "Path of Building"} using {dpsMetricLabel(result.dpsMetric)}. Upgrade verdicts and recommendation eligibility are shown separately.</p></div><div className="flex gap-2"><Badge variant="secondary" className="px-3 py-1.5">{league}</Badge><Badge className="px-3 py-1.5">Budget {formatPrice(result.budgetInChaos)}</Badge></div></div>
       {result.combinations[0] && <Card className="overflow-hidden border-primary/35 bg-gradient-to-br from-primary/10 via-card to-card shadow-[0_24px_65px_-48px_rgba(232,169,70,0.5)]"><CardHeader className="border-b border-primary/15"><Badge className="mb-2 w-fit gap-1"><Sparkles className="size-3" />Best combination</Badge><CardTitle className="font-heading text-2xl">{result.combinations[0].recommendations.map((item) => item.item.name).join(" + ")}</CardTitle><CardDescription>{result.combinations[0].explanation}</CardDescription></CardHeader><CardContent className="grid gap-4 pt-6 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Total cost</p><p className="mt-1 font-mono text-xl font-semibold">{formatPrice(result.combinations[0].priceInChaos)}</p></div><div><p className="text-xs text-muted-foreground">Damage change</p><p className="mt-1 text-xl"><Delta value={percentChange(result.baselineMetrics.totalDps, result.combinations[0].changes.totalDps)} /></p></div><div><p className="text-xs text-muted-foreground">EHP change</p><p className="mt-1 text-xl"><Delta value={percentChange(result.baselineMetrics.effectiveHitPool, result.combinations[0].changes.effectiveHitPool)} /></p></div></CardContent></Card>}
       <div className="flex items-center justify-between pt-6"><div><p className="text-xs font-medium text-primary">Top picks</p><h3 className="font-heading text-2xl font-semibold">Best individual upgrades</h3></div><Badge variant="outline">{result.recommendations.length} selected</Badge></div>

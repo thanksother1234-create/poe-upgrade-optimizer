@@ -12,6 +12,19 @@ for (const [path, expected] of [["/", 200], ["/api/optimize", 405], ["/api/trade
   });
   const body = await response.text();
   assert.equal(response.status, expected, `GET ${path}`);
-  if (path === "/") assert.match(body, /Find upgrades your build can/);
+  if (path === "/") {
+    assert.match(body, /Find upgrades your build can/);
+    const portfolio = body.match(/<nav aria-label="Portfolio"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    assert.ok(portfolio, "The portfolio links render without JavaScript.");
+    assert.deepEqual([...portfolio.matchAll(/href="([^"]+)"/g)].map((match) => match[1]), [
+      "https://rileygr.dev/",
+      "https://relay.rileygr.dev/",
+      "https://gridiron.rileygr.dev/",
+    ]);
+    assert.match(portfolio, /Trail of Tears Atlas.*?Unavailable/);
+    assert.equal([...portfolio.matchAll(/referrerPolicy="no-referrer"/gi)].length, 3);
+    assert.match(portfolio, /aria-current="page"[^>]*>PoE Upgrade Optimizer/);
+    assert.doesNotMatch(portfolio, /target="_blank"/);
+  }
   console.log(`GET ${path} ${response.status}`);
 }
