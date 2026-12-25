@@ -1,6 +1,6 @@
 # Project Handoff
 
-Last updated: 2026-07-20
+Last updated: 2026-12-25
 
 ## Current state
 
@@ -32,6 +32,9 @@ Last updated: 2026-07-20
 - The weighted-search stat picker is a searchable autocomplete instead of a long select menu. It filters compatible stat labels and explanations while typing and supports mouse, Arrow Up/Down, Enter, and Escape interaction.
 - Manual weighted-search stats combine the curated PoB-measurable definitions with a generated item-type-aware affix index. `npm.cmd run sync:trade-affixes` joins RePoE spawn tags to official PoE trade-stat IDs; the current index contains 537 affixes, including elemental and individual resistance penetration mods. PoE Wiki's API is not used because it returns an anti-bot page.
 - Candidate comparison values no longer truncate after recalculation. The DPS metric receives additional width, before/after values remain visible inside the card, and two-column comparison cards begin at the wider `xl` breakpoint.
+- `upgrade.rileygr.dev` is attached to the existing Vercel project without replacing `poe-upgrade-optimizer.vercel.app`. Root metadata now declares the custom hostname as its canonical and Open Graph URL. Anonymous queue identities and active-job pointers remain hostname-scoped browser local storage; old jobs do not automatically move between the two hostnames.
+- The production environment currently returns HTTP 500 for the root page on both the custom and `.vercel.app` hostnames while lightweight API routes remain reachable, so the outage is not a DNS or certificate issue. Local `main` renders the root page successfully. Vercel request logs also contain exploit-shaped probes matching a published Vite development-server vulnerability; successful exploitation is not confirmed. The direct Vite dependency is pinned to the first patched 8.1.7 release for the next reviewed deployment.
+- Vercel has the existing PoB engine URL/token variables but no `UPSTASH_REDIS_REST_URL` or `UPSTASH_REDIS_REST_TOKEN`. Until matching Redis credentials are configured on Vercel and the Hugging Face worker, hosted comparisons fall back to the direct request path and are not protected by the durable queue. No engine URL, secret, provider, or deployment was changed during this review.
 
 ## Verification
 
@@ -41,20 +44,23 @@ Last updated: 2026-07-20
 - ESLint passed.
 - TypeScript passed.
 - Production build passed (existing Vinext chunk/dynamic-import warnings only).
+- The Vite 8.1.7 security/readiness branch passes ESLint, TypeScript, all 66 application tests, all 21 engine tests, and the production build. A local Vinext root request returned HTTP 200 with both canonical and Open Graph URLs resolved to `https://upgrade.rileygr.dev`.
 - Local browser smoke test passed with no console warnings or errors. It verified that the price field is absent, a `~b/o 10000 divine` note saves as `10000 div`, the new trade-filter helper is visible, and the 390px layout has no horizontal overflow.
 - Docker image build was not run because Docker is unavailable in this desktop environment; the image preparation step was exercised directly against PoB 2.65's complete timeless-jewel dataset.
 
 ## Deployment
 
 - The previously deployed Hugging Face timeless-jewel fix remains live and was confirmed by the user.
-- The durable queue is returning hosted comparison jobs. The live elapsed timer requires a Vercel deployment, and the structured worker logs require a Hugging Face engine deployment.
+- Do not treat `upgrade.rileygr.dev` as ready while both public hostnames return HTTP 500 for the root page. The domain itself is valid in Vercel and its certificate is provisioned.
+- The Vite security update and canonical-host metadata require review and a Vercel redeployment. No deployment, merge, secret rotation, or production optimization was performed as part of this readiness review.
 
 ## Next steps
 
-1. Deploy the Hugging Face engine, then confirm its container logs emit `worker_started` as a one-line JSON event and `/health` still reports `durableQueue.configured: true` and `running: true`.
-2. Deploy Vercel, submit a production comparison, and confirm the running state counts upward in seconds. Reload while it is running and verify the timer resumes from the persisted worker start rather than zero.
-3. Confirm a completed or failed worker job emits its duration in a `job_completed` or `job_failed` JSON event.
-4. After every code change, update this file with the date, summary, affected files or behavior, verification results, and remaining work.
+1. Review and merge the Vite/metadata readiness pull request, then explicitly authorize a fresh Vercel deployment so the vulnerable deployment instances are replaced.
+2. Because the vulnerable deployment received matching probes, review access logs and rotate `POB_ENGINE_TOKEN` before resuming production comparisons if the deployment owner approves that consequential secret change.
+3. If the durable production queue is wanted, add the same existing free Upstash REST credentials and queue prefix to Vercel and the Hugging Face Space. This is the precise missing prerequisite; do not purchase or upgrade a service.
+4. After deployment, check `/`, `/api/leagues`, and an invalid job-status request on both hostnames before submitting any real optimization. Confirm the canonical URL is `https://upgrade.rileygr.dev/` and the `.vercel.app` hostname still works.
+5. After every code change, update this file with the date, summary, affected files or behavior, verification results, and remaining work.
 
 ## Maintenance convention
 

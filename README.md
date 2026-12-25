@@ -50,6 +50,8 @@ POB_ASYNC_JOB_TTL_SECONDS=86400
 
 Add the same `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `POB_ASYNC_QUEUE_PREFIX`, and `POB_ASYNC_JOB_TTL_SECONDS` values to the Hugging Face Space. The queue prefix must match exactly on both hosts. The browser stores an anonymous queue identity and one active job ID in local storage, so a comparison resumes after that browser closes or reloads. No account data is stored.
 
+Browser local storage is scoped to the hostname. Moving between `poe-upgrade-optimizer.vercel.app` and `upgrade.rileygr.dev` therefore creates a separate anonymous queue identity, and an active job saved on one hostname does not automatically appear on the other. Return to the hostname that submitted a still-live job to resume it; adding the custom hostname does not delete the old job or disable the `.vercel.app` address.
+
 Redeploy both the Hugging Face engine and Vercel after setting the variables. `POE_USER_AGENT` is not required because the application does not automate PoE trade searches. If the Redis variables are absent, the app deliberately falls back to the original direct streaming request for local development; production should configure Redis so long waits are not bound to Vercel's request timeout.
 
 Future worker updates can be uploaded from this repository with:
