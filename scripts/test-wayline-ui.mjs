@@ -205,6 +205,75 @@ async function checkCancellation(browser, local) {
   assert.deepEqual(failures, []);
 }
 
+async function keyboardFocus(browser, local) {
+  const failures = [];
+  for (const width of [320, 400, 768, 1440, 3440]) {
+    const page = await browser.newPage({ viewport: { width, height: 850 }, reducedMotion: "reduce" });
+    page.setDefaultTimeout(5000);
+    const button = name => page.getByRole("button", { name, exact: true });
+    const code = deflateSync(xml).toString("base64url");
+    const link = "https://pobb.in/missing-fixture";
+    const attempts = width === 1440 ? 12 : 2;
+    const check = async (step, selector) => {
+      const observed = await page.evaluate(async selector => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const el = document.activeElement;
+        return el.matches(selector) ? null : el.id || el.tagName;
+      }, selector);
+      if (observed) failures.push({ width, step, expected: selector, observed });
+    };
+    let links = 0;
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== local) return route.abort();
+      if (url.pathname === "/api/leagues") return route.fulfill({ status: 503, json: {} });
+      if (url.pathname === "/api/pob") {
+        links++;
+        assert.equal(route.request().postDataJSON().url, link);
+        return route.fulfill({ status: 502, json: { error: "pobb.in returned 404 for this build." } });
+      }
+      if (url.pathname.startsWith("/api/")) throw Error("Unexpected API request");
+      return route.continue();
+    });
+    await page.goto(local, { waitUntil: "networkidle" });
+    const field = page.locator("#pob");
+    const submit = button("Import my build");
+    await field.fill(link);
+    for (let i = 1; i <= 2; i++) {
+      await submit.press("Enter");
+      await page.locator("#pob-error").waitFor();
+      assert.equal(await field.inputValue(), link);
+      await check("error " + i, "#pob");
+      await page.keyboard.press("Tab");
+      await check("after error " + i, "#league-select");
+      await page.keyboard.press("Tab");
+      await check("retry " + i, ".hero button.primary");
+    }
+    assert.equal(links, 2);
+    for (let i = 1; i <= attempts; i++) {
+      await field.fill(code);
+      await submit.press("Enter");
+      await page.locator("#items").waitFor();
+      await check("import " + i, "#items");
+      if (i < attempts) {
+        await button("Change build").press("Enter");
+        await field.waitFor();
+        await check("change " + i, "#import");
+      }
+    }
+    for (const [i, name] of sampleNames.entries()) {
+      await page.locator("#candidate-text").fill(candidate(name, i + 1));
+      await button("Save this candidate").press("Enter");
+      await page.locator(".shortlist li").nth(i).waitFor();
+      await check("save " + (i + 1), width <= 990 ? "#shortlist" : "#candidate-text");
+      assert.equal(await page.locator("#candidate-text").inputValue(), "");
+    }
+    console.log(width, { attempts, failures: failures.filter(f => f.width === width) });
+    await page.close();
+  }
+  assert.equal(failures.length, 0, "Keyboard focus must reach each rendered destination");
+}
+
 async function workshop(browser, local) {
   const page = await browser.newPage({ viewport: { width: 400, height: 768 }, colorScheme: "light" });
   page.setDefaultTimeout(6000);
@@ -358,7 +427,8 @@ let browser;
 try {
   const local = await Promise.race([origin, new Promise((_, reject) => setTimeout(() => reject(Error("Run npm run build first; fixture server failed to start.")), 8000).unref())]);
   browser = await chromium.launch({ executablePath: WAYLINE_CHROMIUM, headless: true, args: ["--disable-background-networking"] });
-  if (process.argv.includes("--workshop")) {
+  if (process.argv.includes("--focus")) await keyboardFocus(browser, local);
+  else if (process.argv.includes("--workshop")) {
     await restoredEvidence(browser, local);
     await workshop(browser, local);
   }

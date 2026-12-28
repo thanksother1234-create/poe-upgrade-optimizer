@@ -3,7 +3,7 @@
 import { Label } from "@/components/ui/label";
 import { BuildImport, linkIssue } from "./build-import";
 import { Comparison, ItemMark, Stats, icons, listingPrice, slotLabels } from "./comparison";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Calculator, Check, ClipboardPaste, Copy, ExternalLink, Loader2, Plus, RotateCcw,
   Search, Shield, SlidersHorizontal, Trash2,
@@ -463,9 +463,20 @@ export default function OptimizerDashboard() {
     }),
   ), [baseWeightedSearches, pobCalculatedWeights, slots, weightedCustomizations]);
 
+  // A frame can run before React mounts the destination or re-enables the field.
+  // Each action gets a fresh request, even when a retry targets the same field.
+  type FocusTarget = typeof screen | "pob" | "candidate-text" | "shortlist";
+  const [focusRequest, requestFocus] = useState<{ id: FocusTarget } | null>(null);
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    const { id } = focusRequest;
+    if (id === "pob" || id === "candidate-text") document.getElementById(id)?.focus();
+    else scrollToSection(id);
+  }, [focusRequest]);
+
   const navigate = (view: typeof screen) => {
     setScreen(view);
-    requestAnimationFrame(() => scrollToSection(view));
+    requestFocus({ id: view });
   };
   const importBuild = async () => {
     if (importing || loading || linkIssue(pobCode)) return;
@@ -476,6 +487,7 @@ export default function OptimizerDashboard() {
       setCopiedWeightedSlot(null); setRestoredLeague(""); setBuild(imported); setTrade(false); setCandidateText(""); navigate("items"); setResult(null); setCandidates([]); setCandidateError("");
       setWeightEditorSlot(null); setPobCalculatedWeights({}); setWeightedCustomizations({}); setWeightedSearchError("");
     } catch (caught) {
+      requestFocus({ id: "pob" });
       const message = caught instanceof Error ? caught.message : "";
       if (/^https?:\/\//i.test(pobCode.trim()) && !message.includes("PoB export") && !message.includes("PoE 2")) {
         setError(message.includes("404") ? "This build link was not found. Check the ID or generate a new link."
@@ -497,7 +509,7 @@ export default function OptimizerDashboard() {
       setOptimizationError(""); setResult(null);
       setCandidates((current) => [...current, { id, slot: candidateSlot, rawText: item.rawText ?? candidateText, price: item.price, item }]);
       setCandidateText("");
-      if (window.innerWidth <= 990) requestAnimationFrame(() => scrollToSection("shortlist"));
+      requestFocus({ id: window.innerWidth <= 990 ? "shortlist" : "candidate-text" });
     } catch (caught) {
       setCandidateError(caught instanceof Error ? caught.message : "The copied item could not be added.");
     }
