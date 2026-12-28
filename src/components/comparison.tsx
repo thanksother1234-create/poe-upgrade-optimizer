@@ -35,18 +35,21 @@ export function Stats({ metrics: m, dps, source }: { metrics: BuildMetrics; dps:
 
 const verdicts = { upgrade: "Upgrade", mixed: "Mixed trade-off", downgrade: "Downgrade", unchanged: "No measurable change" };
 const signed = (v: number) => v.toLocaleString("en-US", { signDisplay: "exceptZero", maximumFractionDigits: 3 });
-const tone = (v: number) => v > 0 ? "up" : v < 0 ? "down" : "";
+const tone = (v: number) => v > 0 ? "up" : v < 0 ? "down" : "unchanged";
 const identity = (entry: CandidateEvaluation | OptimizationResult["recommendations"][number]) => entry.slot + ":" + entry.item.id;
 
-function Change({ before, after, compact }: { before: number; after: number; compact?: boolean }) {
-  const delta = after - before;
+function deltaFor(entry: CandidateEvaluation, baseline: BuildMetrics, key: keyof BuildMetrics) {
+  return entry.changes?.[key] ?? entry.metrics[key] - baseline[key];
+}
+
+function Change({ before, delta, compact }: { before: number; delta: number; compact?: boolean }) {
   const percent = before ? signed(delta * 100 / before) + "%" : "N/A";
   return <span className={tone(delta)}><b>{compact && !before ? signed(delta) : percent}</b>
     {!compact && <span>{signed(delta)}</span>}</span>;
 }
 
-export function Comparison({ result, context, edit, dps }: {
-  result: OptimizationResult; context: string; edit: () => void; dps: string;
+export function Comparison({ result, context, edit, dps, restored }: {
+  result: OptimizationResult; context: string; restored: boolean; edit: () => void; dps: string;
 }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("rank");
@@ -56,6 +59,8 @@ export function Comparison({ result, context, edit, dps }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const baseline = result.baselineMetrics;
   const verified = result.verification === "pob";
+  const basis = verified ? "Verified baseline" : "Estimated baseline";
+  const stats = <Stats metrics={baseline} dps={dps} source={basis}/>;
   const rows = (result.candidateEvaluations ?? []).map(entry => {
     const rank = result.recommendations.findIndex(pick => identity(pick) === identity(entry)) + 1;
     return { entry, rank, id: identity(entry), price: entry.item.price.amount > 0 ? entry.priceInChaos : Infinity };
@@ -74,13 +79,14 @@ export function Comparison({ result, context, edit, dps }: {
   return <section id="results" tabIndex={-1} data-wl-motion="reveal">
     <div className="title bar"><div><div className="cap">03　 /　 Comparison</div>
       <h1>Individual upgrades</h1><p>{context} · {result.budgetInChaos} chaos budget</p></div>
-      <button onClick={edit}><Pencil size={16}/>Edit shortlist</button>
+      <button onClick={edit}><Pencil size={16}/>{restored ? "Import a build" : "Edit shortlist"}</button>
     </div>
     <div className="bar capsule" role="status">
       <b>{verified ? "Verified in PoB" : "Estimate · not verified"} · {result.evaluatedCandidates} checked</b>
       <span>{result.engineVersion} · {dps} · One swap at a time</span>
     </div>
-    <Stats metrics={baseline} dps={dps} source={verified ? "Verified baseline" : "Estimated baseline"}/>
+    <div className="desktop">{stats}</div>
+    <details className="narrow baseline"><summary>{basis} · {formatNumber(baseline.totalDps)} {dps}</summary>{stats}</details>
     {!rows.length ? <p className="notice">No item evaluations returned. Check your shortlist before comparing again.</p> :
     <div className="compare">
       <section className="panel">
@@ -109,8 +115,8 @@ export function Comparison({ result, context, edit, dps }: {
             <span className={`tag ${e.verdict === "upgrade" ? "up" : e.verdict === "downgrade" ? "down" : "gold"}`}>{verdicts[e.verdict]}</span>
             <small>{e.qualified ? "Selected" : "Not selected"}{e.verification !== "pob" && " · Estimate"}</small>
           </span>
-          <span className="delta"><Change compact before={baseline.totalDps} after={e.metrics.totalDps}/><small>{dps}</small>
-            <Change compact before={baseline.effectiveHitPool} after={e.metrics.effectiveHitPool}/> EHP</span>
+          <span className="delta"><Change compact before={baseline.totalDps} delta={deltaFor(e, baseline, "totalDps")}/><small>{dps}</small>
+            <Change compact before={baseline.effectiveHitPool} delta={deltaFor(e, baseline, "effectiveHitPool")}/> EHP</span>
         </button>)}
       </section>
       {active && <aside className="panel" ref={proof} tabIndex={-1} aria-labelledby="swap-name" key={selected.id} data-wl-motion="swap">
@@ -121,13 +127,14 @@ export function Comparison({ result, context, edit, dps }: {
           <div><h2 id="swap-name">{active.item.name}</h2><small>{active.item.baseType} · Replaces {active.currentItem.name}</small></div>
         </div>
         <div className="pair"><b>{verdicts[active.verdict]}</b><b>Goal score　{active.score.toFixed(2)}</b></div>
+        {active.verdict === "unchanged" && <p>Check the active item set, skill and build configuration before trying another swap.</p>}
         {active.verification !== "pob" && <p className="notice">This swap is an estimate. PoB verification is unavailable.</p>}
         {selected.rank > 0 && <p>{result.recommendations[selected.rank - 1].explanation}</p>}
         {active.rejectionReasons.map(reason => <p key={reason}>{reason}</p>)}
         <table aria-label="Single item comparison"><thead><tr><th>Metric</th><th>Equipped</th><th>Candidate</th><th>Change</th></tr></thead>
           <tbody>{columns.map(([key, label]) => <tr key={key}>
             <th scope="row">{label}</th><td>{formatNumber(baseline[key])}</td><td>{formatNumber(active.metrics[key])}</td>
-            <td><Change before={baseline[key]} after={active.metrics[key]}/></td></tr>)}</tbody>
+            <td><Change before={baseline[key]} delta={deltaFor(active, baseline, key)}/></td></tr>)}</tbody>
         </table>
         <small>Effective hit pool (EHP) and maximum hits use the same build settings. N/A means the starting value was zero.</small>
         <details><summary>Item modifiers &amp; calculation basis</summary>
@@ -141,7 +148,7 @@ export function Comparison({ result, context, edit, dps }: {
         </dialog>
         <div className="pair">
           {active.item.tradeUrl && <a className="trade-link" href={active.item.tradeUrl} target="_blank" rel="noopener noreferrer">Open trade <ExternalLink size={16}/></a>}
-          <button className="link" onClick={() => (trigger.current?.isConnected ? trigger.current : document.querySelector<HTMLButtonElement>(".pick[aria-pressed=true]"))?.focus()}><ArrowLeft size={16}/>Back to items</button>
+          <button className="link" onClick={() => (trigger.current?.getAttribute("aria-pressed") === "true" && trigger.current.isConnected ? trigger.current : document.querySelector<HTMLButtonElement>(".pick[aria-pressed=true]"))?.focus()}><ArrowLeft size={16}/>Back to items</button>
         </div>
         <small>Availability and prices may change. Check the listing on trade.</small>
       </aside>}

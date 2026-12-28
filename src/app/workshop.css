@@ -361,3 +361,32 @@ h1:focus{outline:none}
     .compare .metric {min-width:0;}
   }
 }
+
+.workshop {
+  .slot .pip {display:block;}
+  .compare .unchanged {color:var(--faint);}
+  #items, #results, #import, #task, #progress, #shortlist {scroll-margin-top:24px;}
+  .legacy input, .legacy a[data-slot="button"] {min-height:44px;}
+  .weights [data-slot="checkbox"] {width:44px;}
+  .weights input {color:var(--ink);background:#111518;}
+  .task .legacy {container-type:inline-size; min-width:0;}
+  @container (max-width: 530px) {
+    .weights [data-slot="card-content"] {padding:12px;}
+    .weights [data-slot="card-header"] {flex-wrap:wrap;}
+    .weights [data-slot="card-content"] > div:first-child {flex-direction:column;align-items:start;}
+    .weights [data-slot="card-content"] > div:nth-child(2) .grid {grid-template-columns:1fr;}
+    .weights .weight-row {grid-template-columns:44px minmax(0,1fr);padding:10px;}
+    .weight-row>div:last-child {grid-column:2;}
+  }
+  @media (max-width:360px) {
+    .hero textarea {padding:9px;}
+    .task select {max-width:100%;}
+  }
+}
+
+@media (max-width:620px) {
+  .workshop .task .callout {padding-block:6px;}
+  .workshop .task .callout h3 {line-height:1.1;}
+  .workshop .title {margin-block:12px;}
+  .workshop .capsule {gap:3px;}
+}
