@@ -141,6 +141,31 @@ try {
       if (url.pathname.startsWith("/api/") || url.pathname === "/_next/image" || route.request().method() !== "GET") return route.abort();
       return route.continue();
     });
+    if (!baselineOnly && (width === 1366 || width === 390)) {
+      // Hold hydration until a user has entered a code in the server-rendered field.
+      const relicXml = xml.replace("Rarity: UNIQUE", "Rarity: RELIC");
+      const code = deflateSync(relicXml).toString("base64url");
+      const scripts = Promise.withResolvers();
+      const holdScript = async (route) => {
+        await scripts.promise;
+        await route.fallback();
+      };
+      await page.route("**/*.js", holdScript);
+      try {
+        await page.goto(local, { waitUntil: "commit" });
+        await page.locator("#pob").fill(code);
+      } finally {
+        scripts.resolve();
+        await page.unroute("**/*.js", holdScript);
+      }
+      await page.waitForLoadState("networkidle");
+      assert.equal(await page.locator("#pob").inputValue() === code, true, "Keep the export across hydration");
+      await page.locator("#pob").press("Tab");
+      await page.keyboard.press("Enter");
+      await page.getByText("Build ready").waitFor({ timeout: 5000 });
+      assert.equal(submits, 0);
+      console.log(`${width}px: pre-hydration import passed`);
+    }
     assert.equal((await page.goto(local)).status(), 200);
     await page.getByRole("combobox", { name: /League|Standard/i }).or(page.getByRole("combobox")).first().waitFor();
     const screenshotWidth = width === 1366 || width === 390;
