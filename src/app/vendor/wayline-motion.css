@@ -1,0 +1,66 @@
+/* Wayline Motion · contract 1 proposal. Load after tokens/wayline.css. */
+:root {
+  --wl-motion-step: 40ms;
+  --wl-motion-travel: 8px;
+  --wl-motion-lift: 2px;
+}
+@media (max-width: 48rem) {
+  :root { --wl-motion-travel: 4px; }
+}
+
+@keyframes wl-reveal {
+  from { translate: 0 var(--wl-motion-travel); }
+  to { translate: 0 0; }
+}
+@keyframes wl-overlay {
+  from { translate: 0 var(--wl-motion-travel); scale: 0.99; }
+  to { translate: 0 0; scale: 1; }
+}
+@keyframes wl-feedback {
+  0%, 100% { scale: 1; }
+  40% { scale: 1.1; }
+}
+@keyframes wl-swap {
+  from { translate: 0 var(--wl-motion-lift); }
+  to { translate: 0 0; }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-wl-motion="reveal"] {
+    animation: wl-reveal var(--wl-slow) var(--wl-ease) backwards;
+  }
+  [data-wl-motion="reveal"][data-wl-step="1"] { animation-delay: var(--wl-motion-step); }
+  [data-wl-motion="reveal"][data-wl-step="2"] { animation-delay: calc(2 * var(--wl-motion-step)); }
+  [data-wl-motion="reveal"][data-wl-step="3"] { animation-delay: calc(3 * var(--wl-motion-step)); }
+
+  [data-wl-motion="lift"] {
+    transition: translate var(--wl-fast) var(--wl-ease);
+  }
+  [data-wl-motion="lift"]:focus-visible:not(:disabled, [aria-disabled="true"]) {
+    translate: 0 calc(-1 * var(--wl-motion-lift));
+  }
+  @media (hover: hover) and (pointer: fine) {
+    [data-wl-motion="lift"]:hover:not(:disabled, [aria-disabled="true"]) {
+      translate: 0 calc(-1 * var(--wl-motion-lift));
+    }
+  }
+
+  dialog[open][data-wl-motion="overlay"],
+  [popover][data-wl-motion="overlay"]:popover-open {
+    animation: wl-overlay var(--wl-fast) var(--wl-ease);
+  }
+  [data-wl-motion="feedback"] {
+    animation: wl-feedback var(--wl-slow) var(--wl-ease);
+  }
+  [data-wl-motion="swap"] {
+    animation: wl-swap var(--wl-fast) var(--wl-ease);
+  }
+}
+
+/* Stop immediately, including a running lift. Never pause content mid-state. */
+:is([data-wl-static], [data-wl-static] *)[data-wl-motion] {
+  animation: none !important;
+  transition: none !important;
+  translate: none !important;
+  scale: none !important;
+}

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Analytics } from "@vercel/analytics/react";
 import "./globals.css";
+import "./vendor/wayline-motion.css";
+import "./workshop.css";
 
 const siteTitle = "PoE Upgrade Optimizer";
 const siteDescription =

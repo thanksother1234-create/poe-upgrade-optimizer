@@ -173,7 +173,7 @@ function EquippedItem({ item, slot, reflected, label, layout }: { item: Item; sl
       <div className="max-h-[min(34rem,70vh)] overflow-y-auto overscroll-contain px-3 py-3 text-center text-[11px] leading-[1.45] [scrollbar-color:rgba(125,211,252,0.25)_transparent]">
         {groups.length > 0 ? <div className="space-y-2">{groups.map((group, groupIndex) => <div key={`${group[0]}-${groupIndex}`} className="rounded-lg border border-slate-700/45 bg-slate-900/35 px-3 py-2.5 shadow-inner shadow-black/20">{group.map((line, lineIndex) => <p key={`${line}-${lineIndex}`} className={cn("break-words py-0.5", /^\w[^%+\d]*:$/.test(line) || /^(?:Requirements|Implicits):?/i.test(line) ? "font-medium tracking-wide text-slate-400" : "text-sky-100")}>{line}</p>)}</div>)}</div> : <p className="py-4 text-slate-400">{empty ? "Nothing is equipped in this slot." : "No stat lines were included in the import."}</p>}
       </div>
-      <div className="border-t border-slate-700/60 bg-slate-950/70 px-4 py-2 text-center text-[9px] tracking-wide text-slate-500">Imported item details</div>
+      <div className="border-t border-slate-700/60 bg-slate-950/70 px-4 py-2 text-center text-[9px] tracking-wide text-slate-400">Imported item details</div>
     </TooltipContent>
   </Tooltip>;
 }
@@ -184,18 +184,18 @@ function SkillGemPanel({ build, equipmentHeight }: { build: Build; equipmentHeig
   return <aside style={heightStyle} className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-sky-300/10 bg-[linear-gradient(180deg,rgba(16,31,44,0.94),rgba(5,13,21,0.98))] shadow-[inset_0_0_45px_rgba(24,93,130,0.08)] md:h-[var(--equipment-panel-height)]">
     <div className="border-b border-sky-300/10 px-4 py-3">
       <div className="flex items-center gap-2"><Gem className="size-4 text-sky-300" /><p className="text-sm font-semibold text-sky-100">Skills & supports</p></div>
-      <p className="mt-1 text-[10px] leading-4 text-slate-500">Linked gems from your active PoB skill set</p>
+      <p className="mt-1 text-[10px] leading-4 text-slate-400">Linked gems from your active PoB skill set</p>
     </div>
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 [scrollbar-color:rgba(125,211,252,0.2)_transparent]">
       {groups.length ? groups.map((group) => <div key={group.id} className={cn("rounded-lg border p-2.5", group.isMain ? "border-amber-300/30 bg-amber-300/[0.05]" : "border-slate-700/50 bg-slate-950/35")}>
         <div className="mb-2 flex items-start justify-between gap-2">
-          <div className="min-w-0"><p className={cn("truncate text-[11px] font-semibold", group.isMain ? "text-amber-200" : "text-sky-100")}>{group.label}</p>{group.slot && <p className="mt-0.5 truncate text-[9px] uppercase tracking-wide text-slate-500">{group.slot}</p>}</div>
+          <div className="min-w-0"><p className={cn("truncate text-[11px] font-semibold", group.isMain ? "text-amber-200" : "text-sky-100")}>{group.label}</p>{group.slot && <p className="mt-0.5 truncate text-[9px] uppercase tracking-wide text-slate-400">{group.slot}</p>}</div>
           <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-[8px]">{group.gems.length}L</Badge>
         </div>
         <div className="space-y-1.5">{group.gems.map((gem, index) => <div key={`${gem.name}-${index}`} className="relative flex items-center gap-2">
           {index > 0 && <span aria-hidden="true" className="absolute -top-1.5 left-[18px] h-1.5 border-l border-sky-300/35" />}
           <SkillGemArtwork name={gem.name} isSupport={gem.isSupport} />
-          <div className="min-w-0 flex-1"><p className="truncate text-[10px] text-slate-200" title={gem.name}>{gem.name}</p><p className="text-[8px] text-slate-500">Level {gem.level || "?"}{gem.quality > 0 ? ` · ${gem.quality}% quality` : ""}</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate text-[10px] text-slate-200" title={gem.name}>{gem.name}</p><p className="text-[8px] text-slate-400">Level {gem.level || "?"}{gem.quality > 0 ? ` · ${gem.quality}% quality` : ""}</p></div>
           {index > 0 && <Link2 className="size-2.5 shrink-0 text-sky-300/35" />}
         </div>)}</div>
       </div>) : <div className="grid min-h-32 place-items-center rounded-lg border border-dashed border-slate-700/50 px-4 text-center"><div><Gem className="mx-auto size-5 text-slate-600" /><p className="mt-2 text-[11px] text-slate-400">No skill gems were included in this import.</p></div></div>}
@@ -228,7 +228,7 @@ export function EquippedInventory({ build }: { build: Build }) {
   return <TooltipProvider delayDuration={140}>
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <div><p className="text-sm font-medium text-foreground">Active equipment set</p><p className="mt-0.5 text-xs text-muted-foreground">Hover an item to see every imported stat line.</p></div>
+        <div><p className="text-sm font-medium text-foreground">Active equipment set</p><p className="mt-0.5 text-xs text-muted-foreground">Hover an item or open its slot below to read the imported stats.</p></div>
         <Badge variant="outline" className="border-sky-400/25 bg-sky-400/5 text-sky-200">{[...Object.values(build.equipment), ...(build.flasks ?? [])].filter((item) => !item.id.startsWith("empty-")).length} items equipped</Badge>
       </div>
       <div className="overflow-hidden rounded-2xl border border-sky-300/10 bg-[#07111b] p-2 shadow-[inset_0_0_80px_rgba(24,93,130,0.09)] sm:p-3">

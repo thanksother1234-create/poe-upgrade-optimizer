@@ -1,3 +1,4 @@
+import { queueUnavailable } from "../../queue-unavailable";
 import { NextResponse } from "next/server";
 import { finalizeOptimizationJob, OptimizationJobService, validOptimizationClientId, validOptimizationJobId } from "@/services/queue/optimization-job-service";
 
@@ -23,22 +24,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ jobI
     if (job.state === "completed" && !job.result) {
       try {
         job.result = await finalizeOptimizationJob(job);
-        delete job.engineResult;
-        await service.save(job);
-        await service.releaseClient(job);
-      } catch (error) {
+      } catch {
         job.state = "failed";
-        job.error = error instanceof Error ? error.message : "The completed Path of Building result could not be ranked.";
+        job.error = "The completed Path of Building result could not be ranked.";
         job.completedAt = new Date().toISOString();
         delete job.payload.engineRequest;
-        delete job.engineResult;
-        await service.save(job);
-        await service.releaseClient(job);
       }
+      // Storage failures must remain retryable, even when the write already committed.
+      delete job.engineResult;
+      await service.save(job);
+      await service.releaseClient(job);
     }
     return NextResponse.json(await service.publicStatus(job), { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "The optimization job could not be loaded." }, { status: 503 });
+  } catch {
+    return queueUnavailable("status");
   }
 }
 
@@ -50,7 +49,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ j
     if (authorized.response) return authorized.response;
     const job = await service.cancel(authorized.job!);
     return NextResponse.json(await service.publicStatus(job), { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "The optimization job could not be cancelled." }, { status: 503 });
+  } catch {
+    return queueUnavailable("cancel");
   }
 }
