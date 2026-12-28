@@ -48,12 +48,15 @@ const evaluation = (name, i) => ({
   slot: "weapon", item: { id: `fixture-${i}`, name, baseType: "Kinetic Wand", rarity: "rare", slot: "weapon", price: { amount: i + 1, currency: "divine" }, modifiers: [{ label: "20% increased Attack Speed", value: 20 }, { label: "+38% to Global Critical Strike Multiplier", value: 38 }] },
   currentItem: { id: "equipped-1", name: "Ember Quill", baseType: "Kinetic Wand", rarity: "rare", modifiers: [] },
   metrics: { ...baseline, totalDps: i ? 6987654 : 7654321, effectiveHitPool: i ? 32800 : 36186, physicalMaxHit: i ? 11462 : 12012 },
-  changes: {}, verification: "pob", priceInChaos: (i + 1) * 150, score: i ? 2.64 : 8.79,
+  changes: {}, verification: "pob", priceInChaos: (i + 1) * 180, score: i ? 2.64 : 8.79,
   verdict: i ? "mixed" : "upgrade", qualified: !i, rejectionReasons: i ? ["Lowers physical max hit for the selected goal."] : [],
   explanation: "More damage without lowering effective hit pool or physical max hit.",
 });
 const evaluations = sampleNames.map(evaluation);
-const result = { recommendations: [evaluations[0]], candidateEvaluations: evaluations, combinations: [], budgetInChaos: 750, baselineMetrics: baseline, verification: "pob", dpsMetric: "CombinedDPS", engineVersion: "PoB fixture", evaluatedCandidates: 2 };
+for (const entry of evaluations) {
+  entry.changes = Object.fromEntries(Object.keys(baseline).map(key => [key, entry.metrics[key] - baseline[key]]));
+}
+const result = { recommendations: [evaluations[0]], candidateEvaluations: evaluations, combinations: [], budgetInChaos: 900, baselineMetrics: baseline, verification: "pob", dpsMetric: "CombinedDPS", engineVersion: "PoB fixture", evaluatedCandidates: 2 };
 const host = "127.0.0.1";
 const child = spawn(process.execPath, [".output/server/index.mjs"], { env: { ...process.env, HOST: host, PORT: "0", NITRO_HOST: host, NITRO_PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
 const origin = new Promise((resolve, reject) => {
@@ -171,7 +174,7 @@ async function checkCancellation(browser, local) {
       if (scenario === "recover") {
         await page.getByText(outage, { exact: false }).waitFor();
         late.resolve();
-        await page.getByRole("heading", { name: "Here's what PoB calculated" }).waitFor();
+        await page.getByRole("heading", { name: "Individual upgrades" }).waitFor();
         const saved = await page.evaluate(k => localStorage.getItem(k), key);
         const stale = await page.getByText("Optimization failed", { exact: true }).count();
         console.log({ scenario, reads, deletes, submits, saved, ranked: true, stale });
@@ -202,11 +205,164 @@ async function checkCancellation(browser, local) {
   assert.deepEqual(failures, []);
 }
 
+async function workshop(browser, local) {
+  const page = await browser.newPage({ viewport: { width: 400, height: 768 }, colorScheme: "light" });
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  let links = 0, runs = 0;
+  const code = deflateSync(xml).toString("base64url");
+  await page.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== local) return route.abort();
+    if (url.pathname === "/api/leagues") return route.fulfill({ status: 503, json: {} });
+    if (url.pathname === "/api/pob") {
+      links++;
+      assert.equal(route.request().postDataJSON().url, "https://www.pobb.in/demo-only");
+      if (links === 1) return route.fulfill({ status: 502, json: { error: "pobb.in returned 404 for this build." } });
+      await page.waitForTimeout(300);
+      return route.fulfill({ json: { code } });
+    }
+    if (url.pathname === "/api/optimize") {
+      runs++;
+      assert.equal(route.request().postDataJSON().candidates.length, 2);
+      return route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "result", result }) + "\n" });
+    }
+    if (url.pathname.startsWith("/api/")) { errors.push(url.pathname); return route.abort(); }
+    return route.continue();
+  });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const field = page.locator("#pob");
+  const submit = button("Import my build");
+  async function sizes(state) {
+    for (const width of [320, 768, 991, 1440, 1920, 3440, 400]) {
+      await page.setViewportSize({ width, height: width > 990 ? 1080 : 768 });
+      await assertNoOverflow(page, state);
+      if ([320, 400, 1440, 3440].includes(width)) {
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await snapshot(page, width + "-" + state);
+      }
+    }
+    console.log(state, "320/768/991/1440/1920/3440/400 fit");
+  }
+  await page.goto(local, { waitUntil: "networkidle" });
+  await page.getByText(/Saved leagues/).waitFor();
+  await sizes("import");
+  await page.getByText("How to export a build").press("Enter");
+  await page.getByText("Generate", { exact: true }).waitFor();
+  await field.fill("https://other.invalid/a");
+  assert.equal(await field.getAttribute("aria-invalid"), "true");
+  assert.ok(await submit.isDisabled());
+  await field.fill("https://www.pobb.in/demo-only");
+  await submit.click();
+  await page.getByText(/not found/).waitFor();
+  await submit.dblclick();
+  await page.locator("#candidate-text").waitFor();
+  assert.equal(links, 2);
+  await sizes("workspace");
+  await audit(page, "gear");
+  await button("Gear & skills").click();
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#replacement-slot").selectOption("helmet");
+  assert.ok(await button("Find on trade").isDisabled());
+  await page.locator("#replacement-slot").selectOption("weapon");
+  await button("Find on trade").click();
+  await button("Tune weights").click();
+  await sizes("editor");
+  await page.getByLabel("Search trade stats").scrollIntoViewIfNeeded();
+  await snapshot(page, "400-tuning");
+  await audit(page, "trade");
+  await button("Close editor").click();
+  await button("Paste item").click();
+  for (const [i, name] of sampleNames.entries()) {
+    await page.locator("#candidate-text").fill(candidate(name, i + 1));
+    await button("Save this candidate").click();
+  }
+  await button("Change build").click();
+  await field.fill("invalid draft");
+  await submit.click();
+  await page.getByText("Import failed").waitFor();
+  await page.locator(".steps button").nth(1).click();
+  assert.equal(runs, 0);
+  await button("Compare 2 candidates").click();
+  await page.locator(".pick").first().waitFor();
+  await sizes("ranked");
+  assert.match(await page.locator(".pick").first().innerText(), /\+13.521%/);
+  await page.getByLabel("Sort by").selectOption("price");
+  await page.getByRole("combobox", {name:"Show", exact:true}).selectOption("unchanged");
+  await button("No matches · Show all").click();
+  const second = page.locator(".pick").nth(1);
+  await second.press("Enter");
+  await page.locator("aside:focus").waitFor();
+  await button("Back to items").press("Enter");
+  assert.ok(await second.evaluate(el => el === document.activeElement));
+  await button("Edit shortlist").click();
+  await page.getByRole("combobox", {name:"Goal", exact:true}).selectOption("dps");
+  assert.ok(await page.locator(".steps button").last().isDisabled());
+  assert.equal(runs, 1);
+  assert.deepEqual(errors, []);
+  console.log("Mock share, double click, replacement failure, gear, weights, stream, local filter/sort, focus and invalidation passed");
+  await page.close();
+}
+
+async function restoredEvidence(browser, local) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  const key = "poe-optimizer-active-job";
+  await page.addInitScript(key => localStorage.setItem(key, "saved"), key);
+  const fixture = structuredClone(result);
+  fixture.verification = "estimated";
+  fixture.baselineMetrics.totalDps = 0;
+  fixture.recommendations = [];
+  for (const entry of fixture.candidateEvaluations) {
+    entry.verification = "estimated";
+    entry.changes.totalDps = entry.metrics.totalDps;
+    entry.qualified = false;
+  }
+  const first = fixture.candidateEvaluations[0];
+  first.item.price.amount = 0;
+  first.priceInChaos = 0;
+  first.rejectionReasons = ["Missing listing price.", "Check the active skill."];
+  let reads = 0;
+  await page.route("**/*", route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== local) return route.abort();
+    assert.equal(request.method(), "GET");
+    if (url.pathname === "/api/leagues") return route.fulfill({ status: 503, json: {} });
+    if (url.pathname === "/api/optimize/jobs/saved") {
+      reads++;
+      return route.fulfill({ json: { jobId: "saved", league: "Fixture", state: "completed", result: fixture } });
+    }
+    if (url.pathname.startsWith("/api/")) return route.abort();
+    return route.continue();
+  });
+  await page.goto(local, { waitUntil: "networkidle" });
+  await page.locator(".pick").first().waitFor({timeout:5000});
+  const text = await page.locator("#results").innerText();
+  for (const message of ["Original goal unavailable", "Estimate · not verified", "No items qualified", "Missing listing price.", "Check the active skill."]) {
+    assert.ok(text.includes(message), message);
+  }
+  assert.ok(!text.includes("Verified in PoB"));
+  assert.match(await page.locator("tbody tr").first().innerText(), /N\/A\s*\+7,654,321/);
+  await page.getByLabel("Sort by").selectOption("price");
+  assert.match(await page.locator(".pick").last().innerText(), /Price unknown/);
+  await assertNoOverflow(page, "Recovered estimates");
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null);
+  assert.equal(reads, 1);
+  console.log("Restored estimate, no selection, reasons, unknown price last, zero baseline and saved ID passed");
+  await page.close();
+}
+
 let browser;
 try {
   const local = await Promise.race([origin, new Promise((_, reject) => setTimeout(() => reject(Error("Run npm run build first; fixture server failed to start.")), 8000).unref())]);
   browser = await chromium.launch({ executablePath: WAYLINE_CHROMIUM, headless: true, args: ["--disable-background-networking"] });
-  if (process.argv.includes("--queue-races")) await checkCancellation(browser, local);
+  if (process.argv.includes("--workshop")) {
+    await restoredEvidence(browser, local);
+    await workshop(browser, local);
+  }
+  else if (process.argv.includes("--queue-races")) await checkCancellation(browser, local);
   else for (const width of baselineOnly ? [1366, 390] : [1366, 768, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width < 500 ? 840 : 960 }, hasTouch: width < 500, reducedMotion: "reduce" });
     const errors = [];
@@ -261,6 +417,7 @@ try {
       await page.waitForLoadState("networkidle");
       assert.equal(await page.locator("#pob").inputValue() === code, true, "Keep the export across hydration");
       await page.locator("#pob").press("Tab");
+      await page.keyboard.press("Tab"); // Pass the league selector.
       await page.keyboard.press("Enter");
       await page.getByText("Build ready").waitFor({ timeout: 5000 });
       assert.equal(submits, 0);
@@ -287,6 +444,7 @@ try {
     await page.locator("#pob").fill(deflateSync(xml).toString("base64url"));
     await page.getByRole("button", { name: "Import my build" }).click();
     await page.getByText("Build ready").waitFor();
+    if (screenshotWidth) await snapshot(page, `${width}-gear`);
     for (const [i, name] of sampleNames.entries()) {
       await page.locator("#candidate-text").fill(candidate(name, i + 1));
       await page.getByRole("button", { name: "Save this candidate" }).click();
@@ -301,13 +459,13 @@ try {
     await page.getByText("You are number 3 in the queue").waitFor();
     if (!baselineOnly) await assertNoOverflow(page, "Queue");
     await page.getByText(/^Processing for \d+ second/).waitFor();
-    await page.getByRole("heading", { name: "Here's what PoB calculated" }).waitFor();
+    await page.getByRole("heading", { name: "Individual upgrades" }).waitFor();
     if (!baselineOnly) {
       assert.ok(interrupted);
       assert.equal(submits, 2, "The status retry must not submit another comparison");
     }
     assert.equal(await page.evaluate(() => localStorage.getItem("poe-optimizer-active-job")), null);
-    const comparisonHeading = page.getByRole("heading", { name: "See exactly what PoB found" });
+    const comparisonHeading = page.getByRole("heading", { name: "Checked items" });
     await comparisonHeading.evaluate((el) => {
       const chromeHeight = document.querySelector("header").getBoundingClientRect().height;
       window.scrollBy({ top: el.getBoundingClientRect().top - chromeHeight - 20, behavior: "instant" });
@@ -315,11 +473,9 @@ try {
     if (screenshotWidth) await snapshot(page, `${width}-results`);
     if (!baselineOnly) {
       await assertNoOverflow(page, "Results");
-      const metric = page.locator(".poe-metric").filter({ hasText: "Combined DPS" }).first();
-      const values = metric.locator(".poe-metric-value");
-      assert.deepEqual(await values.allTextContents(), ["6,742,657", "7,654,321"]);
-      const [before, after] = [await values.first().boundingBox(), await values.last().boundingBox()];
-      assert.ok(width > 390 ? after.x > before.x : after.y > before.y, "Full values should stack on phones and align across on larger screens.");
+      const values = page.locator('tr').filter({hasText:'Combined DPS'}).locator('td:nth-child(2),td:nth-child(3)');
+      assert.deepEqual(await values.allTextContents(), ['6,742,657','7,654,321']);
+      assert.equal(await page.locator('.pick').count(), 2);
       if (width === 1366 || width === 320) await audit(page, "imported/results");
       const details = page.getByRole("button", { name: /View all stats for Searing Current/i });
       await details.focus();
