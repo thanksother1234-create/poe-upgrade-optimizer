@@ -23,18 +23,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ jobI
     if (job.state === "completed" && !job.result) {
       try {
         job.result = await finalizeOptimizationJob(job);
-        delete job.engineResult;
-        await service.save(job);
-        await service.releaseClient(job);
       } catch (error) {
         job.state = "failed";
         job.error = error instanceof Error ? error.message : "The completed Path of Building result could not be ranked.";
         job.completedAt = new Date().toISOString();
         delete job.payload.engineRequest;
-        delete job.engineResult;
-        await service.save(job);
-        await service.releaseClient(job);
       }
+      // Storage failures must remain retryable, even when the write already committed.
+      delete job.engineResult;
+      await service.save(job);
+      await service.releaseClient(job);
     }
     return NextResponse.json(await service.publicStatus(job), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

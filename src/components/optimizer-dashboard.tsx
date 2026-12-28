@@ -134,12 +134,19 @@ async function pollOptimizationJob(
   onStatus: (status: OptimizationJobStatus) => void,
   signal?: AbortSignal,
 ) {
+  let retriedUnavailable = false;
   while (!signal?.aborted) {
     const response = await fetch(`/api/optimize/jobs/${encodeURIComponent(jobId)}`, {
       headers: { "x-poe-client-id": clientId },
       cache: "no-store",
       signal,
     });
+    // Retry only the status read, never the comparison submission.
+    if (response.status === 503 && !retriedUnavailable) {
+      retriedUnavailable = true;
+      await waitForNextPoll(2_000, signal);
+      continue;
+    }
     const status = await response.json() as OptimizationJobStatus & { error?: string };
     if (!response.ok) throw new Error(status.error ?? "The saved comparison could not be loaded.");
     onStatus(status);

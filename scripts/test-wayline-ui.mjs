@@ -118,6 +118,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     let submits = 0;
     let polls = 0;
+    let interrupted = false;
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== local) return route.abort();
@@ -134,6 +135,10 @@ try {
         return route.fulfill({ json: { jobId: "fixture-job", league: "Standard", state: "queued", position: 3, queued: 4, active: 1 } });
       }
       if (url.pathname === "/api/optimize/jobs/fixture-job") {
+        if (!baselineOnly && polls === 2 && !interrupted) {
+          interrupted = true;
+          return route.fulfill({ status: 503, json: { error: "Queue temporarily unavailable" } });
+        }
         polls++;
         const state = polls === 1 ? "queued" : polls === 2 ? "running" : "completed";
         return route.fulfill({ json: { jobId: "fixture-job", league: "Standard", state, position: 3, queued: 4, active: 1, pollAfterMs: 900, startedAt: new Date().toISOString(), result: state === "completed" ? result : undefined } });
@@ -202,6 +207,10 @@ try {
     if (!baselineOnly) await assertNoOverflow(page, "Queue");
     await page.getByText(/^Processing for \d+ second/).waitFor();
     await page.getByRole("heading", { name: "Here's what PoB calculated" }).waitFor();
+    if (!baselineOnly) {
+      assert.ok(interrupted);
+      assert.equal(submits, 2, "The status retry must not submit another comparison");
+    }
     assert.equal(await page.evaluate(() => localStorage.getItem("poe-optimizer-active-job")), null);
     const comparisonHeading = page.getByRole("heading", { name: "See exactly what PoB found" });
     await comparisonHeading.evaluate((el) => {

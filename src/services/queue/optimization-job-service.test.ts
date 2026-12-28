@@ -1,3 +1,4 @@
+import { GET } from "@/app/api/optimize/jobs/[jobId]/route";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockBuild } from "@/mocks/build";
 import { TradeItem } from "@/models";
@@ -56,7 +57,10 @@ class MemoryQueueRedis implements OptimizationQueueRedis {
   }
 }
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 function candidate(): TradeItem {
   return {
@@ -72,7 +76,7 @@ function candidate(): TradeItem {
   };
 }
 
-it("stores the full PoB request only for the worker and finalizes its metrics into the normal result", async () => {
+function completedJob(): DurableOptimizationJob {
   const build = { ...structuredClone(mockBuild), sourceXml: "<PathOfBuilding></PathOfBuilding>" };
   const item = candidate();
   const payload = createDurableOptimizationPayload({
@@ -83,10 +87,6 @@ it("stores the full PoB request only for the worker and finalizes its metrics in
     league: "Mirage",
     candidates: [item],
   });
-  expect(payload.engineRequest?.buildXml).toBe(build.sourceXml);
-  expect(payload.context.build.sourceXml).toBeUndefined();
-  expect(payload.context.candidates[0].rawText).toBeUndefined();
-
   const improved = { ...build.metrics, totalDps: build.metrics.totalDps + 100_000 };
   const job: DurableOptimizationJob = {
     version: 1,
@@ -103,6 +103,44 @@ it("stores the full PoB request only for the worker and finalizes its metrics in
       results: [{ id: "0:ring1:candidate", metrics: improved }],
     },
   };
+  return job;
+}
+
+it.each(["SET", "EVAL"])("keeps a completed result recoverable after a transient %s failure", async (operation) => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://queue.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+  let stored = completedJob();
+  let interrupted = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/pipeline")) return Response.json([{ result: [] }, { result: 0 }]);
+    const [command, , value] = JSON.parse(String(init.body));
+    if (command === operation && !interrupted) {
+      interrupted = true;
+      throw new Error("offline");
+    }
+    if (command === "GET") return Response.json({ result: JSON.stringify(stored) });
+    if (command === "SET") stored = JSON.parse(value);
+    return Response.json({ result: 1 });
+  });
+  const poll = () => GET(new Request("http://localhost/status", {
+    headers: { "x-poe-client-id": stored.clientId },
+  }), { params: Promise.resolve({ jobId: stored.id }) });
+
+  const first = await poll();
+  expect(stored.state).toBe("completed");
+  expect(first.status).toBe(503);
+  const retry = await poll();
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toMatchObject({ state: "completed", result: { evaluatedCandidates: 1 } });
+});
+
+it("stores the full PoB request only for the worker and finalizes its metrics into the normal result", async () => {
+  const job = completedJob();
+  const { payload } = job;
+  expect(payload.engineRequest?.buildXml).toBe("<PathOfBuilding></PathOfBuilding>");
+  expect(payload.context.build.sourceXml).toBeUndefined();
+  expect(payload.context.candidates[0].rawText).toBeUndefined();
+
   const result = await finalizeOptimizationJob(job);
   expect(result.evaluatedCandidates).toBe(1);
   expect(result.candidateEvaluations[0]).toMatchObject({ verdict: "upgrade", qualified: true });
