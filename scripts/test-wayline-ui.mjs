@@ -111,7 +111,9 @@ async function assertContrast(page) {
 async function checkCancellation(browser, local) {
   const key = "poe-optimizer-active-job";
   const failures = [];
-  for (const scenario of ["delay", "restore", "late", "exhaust"]) {
+  const scenarios = process.argv.includes("--cancel-recovery") ? ["recover"] : ["delay", "restore", "late", "exhaust", "recover"];
+  for (const scenario of scenarios) {
+    const outage = "The optimization queue is temporarily unavailable. Please try again later.";
     const page = await browser.newPage({ viewport: { width: 390, height: 840 } });
     const late = Promise.withResolvers();
     let submits = 0, reads = 0, deletes = 0;
@@ -126,14 +128,19 @@ async function checkCancellation(browser, local) {
       if (url.pathname === "/api/optimize/jobs/A") {
         if (request.method() === "DELETE") {
           deletes++;
+          if (scenario === "recover") return route.fulfill({ status: 503, json: { error: outage } });
           return route.fulfill({ json: status("A", "cancelled") });
         }
         reads++;
+        if (scenario === "recover" && reads === 2) {
+          await late.promise;
+          return route.fulfill({ json: { ...status("A", "completed"), result } });
+        }
         if (scenario === "late") {
           await late.promise;
           return route.fulfill({ json: { ...status("A", "completed"), result } });
         }
-        return route.fulfill({ status: 503, json: { error: "Fixture outage" } });
+        return route.fulfill({ status: 503, json: { error: scenario === "recover" ? outage : "Fixture outage" } });
       }
       if (url.pathname.startsWith("/api/") || request.method() !== "GET") return route.abort();
       return route.continue();
@@ -161,6 +168,18 @@ async function checkCancellation(browser, local) {
     assert.equal(reads, 1);
     if (scenario !== "exhaust") {
       await page.getByRole("button", { name: /^Cancel( comparison)?$/ }).click();
+      if (scenario === "recover") {
+        await page.getByText(outage, { exact: false }).waitFor();
+        late.resolve();
+        await page.getByRole("heading", { name: "Here's what PoB calculated" }).waitFor();
+        const saved = await page.evaluate(k => localStorage.getItem(k), key);
+        const stale = await page.getByText("Optimization failed", { exact: true }).count();
+        console.log({ scenario, reads, deletes, submits, saved, ranked: true, stale });
+        assert.deepEqual({ reads, deletes, submits, saved, stale }, { reads: 2, deletes: 1, submits: 1, saved: null, stale: 0 });
+        assert.equal(await page.getByText(outage, { exact: false }).count(), 0);
+        await page.close();
+        continue;
+      }
       await page.getByText(/The queued comparison was cancelled/).waitFor();
       if (scenario === "late") {
         await compare.click();

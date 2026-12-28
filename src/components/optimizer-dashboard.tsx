@@ -504,6 +504,7 @@ export default function OptimizerDashboard() {
       if (status.state === "queued" || status.state === "running") applyQueueStatus({ ...status, state: status.state });
     }, signal).then((status) => {
       if (!current()) return;
+      setOptimizationError("");
       setResult(status.result ?? null);
       finishJob(jobId);
       window.setTimeout(() => {
