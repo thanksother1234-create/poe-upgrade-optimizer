@@ -43,6 +43,13 @@ function parseModifiers(lines: string[]): ItemModifier[] {
     .map((label) => ({ label: label.replace(/^\{[^}]+\}/, ""), value: number(label.match(/[+-]?\d+(?:\.\d+)?/)?.[0]) }));
 }
 
+function parseItemRarity(value: string | undefined): ItemRarity {
+  const rarity = value?.toLowerCase();
+  // PoB marks foil uniques as RELIC. Keep the original rarity in rawText and sourceXml.
+  if (rarity === "relic") return "unique";
+  return rarity === "magic" || rarity === "rare" || rarity === "unique" ? rarity : "normal";
+}
+
 function parseItems(xml: string): Map<string, Item> {
   const items = new Map<string, Item>();
   for (const match of xml.matchAll(/<Item\s+([^>]*\bid="[^"]+"[^>]*)>([\s\S]*?)<\/Item>/g)) {
@@ -52,7 +59,7 @@ function parseItems(xml: string): Map<string, Item> {
     const itemClass = lines.find((line) => line.startsWith("Item Class:"))?.slice("Item Class:".length).trim();
     const rarityIndex = lines.findIndex((line) => /^Rarity:\s*\w+/i.test(line));
     const rarityMatch = lines[rarityIndex]?.match(/^Rarity:\s*(\w+)/i);
-    const rarity = (rarityMatch?.[1]?.toLowerCase() ?? "normal") as ItemRarity;
+    const rarity = parseItemRarity(rarityMatch?.[1]);
     const displayStart = rarityIndex >= 0 ? rarityIndex + 1 : 0;
     const displayLines = rarity === "normal" ? lines.slice(displayStart, displayStart + 1) : lines.slice(displayStart, displayStart + 2);
     const name = displayLines[0] ?? "Unknown Item";

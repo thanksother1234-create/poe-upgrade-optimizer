@@ -94,6 +94,20 @@ describe("PoB build parser", () => {
     expect(build.flasks?.[1].id).toBe("empty-flask2");
   });
 
+  it("displays relics as uniques without rewriting the PoB export", () => {
+    const relicXml = xml.replace("Rarity: UNIQUE", "Rarity: RELIC");
+    const build = parsePobXml(relicXml);
+    expect(build.equipment.belt).toMatchObject({ rarity: "unique", name: "Mageblood", baseType: "Heavy Belt" });
+    expect(build.equipment.belt.rawText).toContain("Rarity: RELIC");
+    expect(build.sourceXml).toBe(relicXml);
+  });
+
+  it("keeps unknown rarity labels out of the inventory style lookup", () => {
+    const build = parsePobXml(xml.replace("Rarity: UNIQUE", "Rarity: FUTURE"));
+    expect(build.equipment.belt.rarity).toBe("normal");
+    expect(build.equipment.belt.rawText).toContain("Rarity: FUTURE");
+  });
+
   it("uses Full DPS when the saved build enables and calculates it", () => {
     const fullDpsXml = xml.replace(
       '<PlayerStat value="6701956" stat="CombinedDPS"/>',

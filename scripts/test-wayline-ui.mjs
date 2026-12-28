@@ -143,7 +143,8 @@ try {
     });
     if (!baselineOnly && (width === 1366 || width === 390)) {
       // Hold hydration until a user has entered a code in the server-rendered field.
-      const code = deflateSync(xml).toString("base64url");
+      const relicXml = xml.replace("Rarity: UNIQUE", "Rarity: RELIC");
+      const code = deflateSync(relicXml).toString("base64url");
       const scripts = Promise.withResolvers();
       const holdScript = async (route) => {
         await scripts.promise;
