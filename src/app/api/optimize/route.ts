@@ -1,3 +1,4 @@
+import { queueUnavailable } from "./queue-unavailable";
 import { NextResponse } from "next/server";
 import { CurrencyAmount, EQUIPMENT_SLOTS, EquipmentSlot, OptimizationGoal } from "@/models";
 import { UpgradeOptimizer } from "@/services/optimizer/upgrade-optimizer";
@@ -99,8 +100,9 @@ export async function POST(request: Request) {
       });
     } catch (error) {
       const status = Number.isInteger((error as { status?: unknown })?.status) ? Number((error as { status: number }).status) : 503;
+      if (status !== 409 && status !== 429) return queueUnavailable("submit");
       return NextResponse.json({
-        error: error instanceof Error ? error.message : "The durable optimization queue is unavailable.",
+        error: status === 429 ? "The optimization queue is full. Please try again later." : "The previous comparison is still being released. Please try again.",
       }, { status });
     }
   }

@@ -108,11 +108,87 @@ async function assertContrast(page) {
   for (const { front, back, minimum, ratio } of ratios) assert.ok(ratio >= minimum, `${front} on ${back}: ${ratio.toFixed(2)} < ${minimum}`);
 }
 
+async function checkCancellation(browser, local) {
+  const key = "poe-optimizer-active-job";
+  const failures = [];
+  for (const scenario of ["delay", "restore", "late", "exhaust"]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 840 } });
+    const late = Promise.withResolvers();
+    let submits = 0, reads = 0, deletes = 0;
+    const status = (jobId, state) => ({ jobId, state, league: "Standard", position: 3, pollAfterMs: 10000 });
+    await page.route("**/*", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== local) return route.abort();
+      if (url.pathname === "/api/leagues") return route.fulfill({ json: { leagues: [], currentLeague: "Standard" } });
+      if (url.pathname === "/api/optimize") return route.fulfill({ json: status(++submits === 1 ? "A" : "B", "queued") });
+      if (url.pathname === "/api/optimize/jobs/B") return route.fulfill({ json: status("B", "queued") });
+      if (url.pathname === "/api/optimize/jobs/A") {
+        if (request.method() === "DELETE") {
+          deletes++;
+          return route.fulfill({ json: status("A", "cancelled") });
+        }
+        reads++;
+        if (scenario === "late") {
+          await late.promise;
+          return route.fulfill({ json: { ...status("A", "completed"), result } });
+        }
+        return route.fulfill({ status: 503, json: { error: "Fixture outage" } });
+      }
+      if (url.pathname.startsWith("/api/") || request.method() !== "GET") return route.abort();
+      return route.continue();
+    });
+    if (scenario === "restore") await page.addInitScript(k => localStorage.setItem(k, "A"), key);
+    // Exercise the ownership fence even if a transport ignores cancellation.
+    if (scenario === "late") await page.addInitScript(() => {
+      const fetch = window.fetch.bind(window);
+      window.fetch = (url, options) => String(url).endsWith("/jobs/A") && !options?.method
+        ? fetch(url, { ...options, signal: undefined }) : fetch(url, options);
+    });
+    const firstRead = page.waitForRequest(request => request.url().endsWith("/jobs/A"));
+    await page.goto(local, { waitUntil: "networkidle" });
+    const compare = page.getByRole("button", { name: "Compare 1 candidate", exact: true });
+    if (scenario !== "restore") {
+      await page.locator("#pob").fill(deflateSync(xml).toString("base64url"));
+      await page.getByRole("button", { name: "Import my build" }).click();
+      await page.locator("#candidate-text").fill(candidate(sampleNames[0], 1));
+      await page.getByRole("button", { name: "Save this candidate" }).click();
+      await compare.click({ timeout: 5000 });
+    }
+    const first = await firstRead;
+    if (scenario !== "late") assert.equal((await first.response()).status(), 503);
+    await page.waitForTimeout(100);
+    assert.equal(reads, 1);
+    if (scenario !== "exhaust") {
+      await page.getByRole("button", { name: /^Cancel( comparison)?$/ }).click();
+      await page.getByText(/The queued comparison was cancelled/).waitFor();
+      if (scenario === "late") {
+        await compare.click();
+        await page.waitForFunction(k => localStorage.getItem(k) === "B", key);
+        late.resolve();
+      }
+    }
+    await page.waitForTimeout(2300);
+    const saved = await page.evaluate(k => localStorage.getItem(k), key);
+    const body = await page.locator("body").innerText();
+    const ok = scenario === "exhaust"
+      ? reads === 2 && submits === 1 && saved === "A" && body.includes("temporarily unavailable") && !body.includes("Fixture outage")
+      : deletes === 1 && reads === 1 && (scenario === "late"
+        ? saved === "B" && submits === 2 && await page.getByRole("button", { name: "Cancel comparison" }).isVisible()
+        : saved === null && body.includes("The queued comparison was cancelled"));
+    console.log({ scenario, reads, deletes, submits, saved, ok });
+    if (!ok) failures.push(scenario);
+    await page.close();
+  }
+  assert.deepEqual(failures, []);
+}
+
 let browser;
 try {
   const local = await Promise.race([origin, new Promise((_, reject) => setTimeout(() => reject(Error("Run npm run build first; fixture server failed to start.")), 8000).unref())]);
   browser = await chromium.launch({ executablePath: WAYLINE_CHROMIUM, headless: true, args: ["--disable-background-networking"] });
-  for (const width of baselineOnly ? [1366, 390] : [1366, 768, 390, 320]) {
+  if (process.argv.includes("--queue-races")) await checkCancellation(browser, local);
+  else for (const width of baselineOnly ? [1366, 390] : [1366, 768, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width < 500 ? 840 : 960 }, hasTouch: width < 500, reducedMotion: "reduce" });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

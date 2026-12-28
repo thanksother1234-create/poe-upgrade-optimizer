@@ -128,27 +128,33 @@ function waitForNextPoll(milliseconds: number, signal?: AbortSignal) {
   });
 }
 
+class QueueUnavailableError extends Error {}
+
 async function pollOptimizationJob(
   jobId: string,
   clientId: string,
   onStatus: (status: OptimizationJobStatus) => void,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ) {
   let retriedUnavailable = false;
-  while (!signal?.aborted) {
+  while (!signal.aborted) {
     const response = await fetch(`/api/optimize/jobs/${encodeURIComponent(jobId)}`, {
       headers: { "x-poe-client-id": clientId },
       cache: "no-store",
       signal,
     });
+    signal.throwIfAborted();
     // Retry only the status read, never the comparison submission.
-    if (response.status === 503 && !retriedUnavailable) {
+    if (response.status === 503) {
+      if (retriedUnavailable) throw new QueueUnavailableError("The optimization queue is temporarily unavailable. Please try again later.");
       retriedUnavailable = true;
       await waitForNextPoll(2_000, signal);
       continue;
     }
     const status = await response.json() as OptimizationJobStatus & { error?: string };
     if (!response.ok) throw new Error(status.error ?? "The saved comparison could not be loaded.");
+    signal.throwIfAborted();
+    if (status.jobId !== jobId) throw new Error("The comparison status did not match the requested job.");
     onStatus(status);
     if (status.state === "completed") {
       if (!status.result) throw new Error("The comparison completed without returning ranked results.");
@@ -476,37 +482,56 @@ export default function OptimizerDashboard() {
     return () => { active = false; };
   }, []);
 
+  const activePoll = useRef<{ jobId: string; controller: AbortController } | null>(null);
+
+  const finishJob = useCallback((jobId: string, keepSaved = false) => {
+    if (activePoll.current?.jobId !== jobId) return;
+    activePoll.current = null;
+    if (!keepSaved && window.localStorage.getItem(activeJobKey) === jobId) window.localStorage.removeItem(activeJobKey);
+    setActiveJobId(null);
+    setLoading(false);
+  }, []);
+
+  const watchJob = useCallback((jobId: string, clientId: string) => {
+    activePoll.current?.controller.abort();
+    const poll = { jobId, controller: new AbortController() };
+    activePoll.current = poll;
+    const { signal } = poll.controller;
+    const current = () => activePoll.current === poll && !signal.aborted;
+    void pollOptimizationJob(jobId, clientId, (status) => {
+      if (!current()) return;
+      setLeague(status.league);
+      if (status.state === "queued" || status.state === "running") applyQueueStatus({ ...status, state: status.state });
+    }, signal).then((status) => {
+      if (!current()) return;
+      setResult(status.result ?? null);
+      finishJob(jobId);
+      window.setTimeout(() => {
+        if (!activePoll.current) scrollToSection("results");
+      }, 20);
+    }).catch((caught) => {
+      if (!current()) return;
+      finishJob(jobId, caught instanceof QueueUnavailableError);
+      setOptimizationError(caught instanceof Error ? caught.message : "The saved comparison could not be resumed.");
+    });
+  }, [applyQueueStatus, finishJob]);
+
   useEffect(() => {
     const jobId = window.localStorage.getItem(activeJobKey);
-    if (!jobId) return;
-    const controller = new AbortController();
-    const clientId = queueClientId();
-    queueMicrotask(() => {
-      if (controller.signal.aborted) return;
+    let disposed = false;
+    if (jobId) queueMicrotask(() => {
+      if (disposed) return;
       setActiveJobId(jobId);
       setLoading(true);
       setQueueStatus({ state: "connecting", position: 0, queued: 0, active: 0 });
+      watchJob(jobId, queueClientId());
     });
-    void pollOptimizationJob(jobId, clientId, (status) => {
-      setLeague(status.league);
-      if (status.state === "queued" || status.state === "running") {
-        applyQueueStatus({ state: status.state, position: status.position, queued: status.queued, active: status.active, startedAt: status.startedAt });
-      }
-    }, controller.signal).then((status) => {
-      setResult(status.result ?? null);
-      window.localStorage.removeItem(activeJobKey);
-      setActiveJobId(null);
-      window.setTimeout(() => scrollToSection("results"), 20);
-    }).catch((caught) => {
-      if (caught instanceof DOMException && caught.name === "AbortError") return;
-      window.localStorage.removeItem(activeJobKey);
-      setActiveJobId(null);
-      setOptimizationError(caught instanceof Error ? caught.message : "The saved comparison could not be resumed.");
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
-    });
-    return () => controller.abort();
-  }, [applyQueueStatus]);
+    return () => {
+      disposed = true;
+      activePoll.current?.controller.abort();
+      activePoll.current = null;
+    };
+  }, [watchJob]);
 
   const leagueGroups = useMemo(() => ({ challenge: leagues.filter((item) => !isPermanentLeague(item)).length, permanent: leagues.filter(isPermanentLeague).length }), [leagues]);
   const baseWeightedSearches = useMemo<Partial<Record<EquipmentSlot, WeightedTradeSearchDraft>>>(() => {
@@ -580,15 +605,7 @@ export default function OptimizerDashboard() {
         if (status.state === "queued" || status.state === "running") {
           applyQueueStatus({ state: status.state, position: status.position, queued: status.queued, active: status.active, startedAt: status.startedAt });
         }
-        const completed = await pollOptimizationJob(status.jobId, clientId, (update) => {
-          if (update.state === "queued" || update.state === "running") {
-            applyQueueStatus({ state: update.state, position: update.position, queued: update.queued, active: update.active, startedAt: update.startedAt });
-          }
-        });
-        setResult(completed.result ?? null);
-        window.localStorage.removeItem(activeJobKey);
-        setActiveJobId(null);
-        window.setTimeout(() => scrollToSection("results"), 20);
+        watchJob(status.jobId, clientId);
         return;
       }
       if (!response.ok) {
@@ -628,24 +645,31 @@ export default function OptimizerDashboard() {
     } catch (caught) {
       setOptimizationError(caught instanceof Error ? caught.message : "The optimizer could not evaluate the pasted candidates.");
     } finally {
-      setLoading(false);
+      if (!activePoll.current) setLoading(false);
     }
   };
   const cancelActiveJob = async () => {
-    if (!activeJobId) return;
+    const poll = activePoll.current;
+    if (!poll || poll.jobId !== activeJobId || poll.controller.signal.aborted) return;
+    poll.controller.abort();
     try {
-      const response = await fetch(`/api/optimize/jobs/${encodeURIComponent(activeJobId)}`, {
+      const response = await fetch(`/api/optimize/jobs/${encodeURIComponent(poll.jobId)}`, {
         method: "DELETE",
         headers: { "x-poe-client-id": queueClientId() },
       });
-      const payload = await response.json() as { error?: string };
+      const payload = await response.json() as OptimizationJobStatus;
+      if (activePoll.current !== poll) return;
       if (!response.ok) throw new Error(payload.error ?? "The comparison could not be cancelled.");
-      window.localStorage.removeItem(activeJobKey);
-      setActiveJobId(null);
-      setLoading(false);
+      if (payload.jobId !== poll.jobId || payload.state !== "cancelled") {
+        watchJob(poll.jobId, queueClientId());
+        return;
+      }
+      finishJob(poll.jobId);
       setOptimizationError("The queued comparison was cancelled.");
     } catch (caught) {
+      if (activePoll.current !== poll) return;
       setOptimizationError(caught instanceof Error ? caught.message : "The comparison could not be cancelled.");
+      watchJob(poll.jobId, queueClientId());
     }
   };
   const toggleSlot = (slot: EquipmentSlot) => {
